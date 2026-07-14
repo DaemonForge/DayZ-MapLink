@@ -45,8 +45,15 @@ modded class MissionServer extends MissionBase
 			GetMapLinkConfig().Load();
 		}
 		if (identity){
-			int cid = UF().db(PLAYER_DB).Load("MapLink", identity.GetId(), this, "LoadPlayerFromUDB");	
+			// Drop any stale entry from a previous connect attempt that never spawned: if their
+			// body was killed/looted since it was cached, spawning from it would duplicate gear
+			m_MLPlayerStoreCache.Remove(identity.GetId());
+			int cid = UF().db(PLAYER_DB).Load("MapLink", identity.GetId(), this, "LoadPlayerFromUDB");
 			MLLog.Info("Requesting Player Data from DataBase Call ID:" + cid + " - GUID: " + identity.GetId() );
+			// Give the API load a wider window before the engine creates the character:
+			// without this, a slow API response past the default preload timeout means the
+			// player spawns fresh and their next save overwrites the real character record
+			preloadTimeout = Math.Max(preloadTimeout, 30);
 			//NotificationSystem.SimpleNoticiation(" Requesting you're login player Data From the API", "Notification","Notifications/gui/data/notifications.edds", -16843010, 10, identity);
 		} else {
 			MLLog.Info("Requesting Player Data from DataBase - GUID: NULL");
@@ -81,8 +88,13 @@ modded class MissionServer extends MissionBase
 			string FromServerName = playerdata.m_Server;
 			
 			if (!playerdata.IsAlive() || playerdata.IsUnconscious()){
-				UServerData CurServerData = UServerData.Cast(GetMapLinkConfig().GetServer(UFConfig().ServerID));
-				if (CurServerData && CurServerData.RespawnServer && CurServerData.RespawnServer != "" && CurServerData.RespawnServer != UFConfig().ServerID){
+				// Quiet lookup: the RespawnServer redirect is optional and single-server
+				// setups legitimately have no Servers entry - don't Err on every respawn
+				UServerData CurServerData = UServerData.Cast(GetMapLinkConfig().GetServer(UFConfig().ServerID, false));
+				// Is() guard: RespawnServer holds a config NAME - comparing it to the runtime
+				// ServerID alone would redirect a server to ITSELF (reconnect loop) whenever
+				// an admin sets RespawnServer to the server's own friendly name
+				if (CurServerData && CurServerData.RespawnServer && CurServerData.RespawnServer != "" && !CurServerData.Is(CurServerData.RespawnServer)){
 					serverData = UServerData.Cast(GetMapLinkConfig().GetServer(CurServerData.RespawnServer));
 					if (serverData){
 						MLNotification.Send(identity, "Map Link", "Redirecting to the correct server - " + CurServerData.RespawnServer, "set:maplink_icons image:redirect", 16);
@@ -97,6 +109,11 @@ modded class MissionServer extends MissionBase
 			MLLog.Log("Spawning player " + identity.GetId() + " on: " + UFConfig().ServerID + " World: " + m_worldname + " at " + transferPoint);
 			if (FromServerName != UFConfig().ServerID && transferPoint == "") {
 				serverData = UServerData.Cast(GetMapLinkConfig().GetServer(playerdata.m_Server));
+				if (!serverData){
+					MLLog.Err("Cannot redirect player " + identity.GetId() + " to their server '" + FromServerName + "' - no Servers entry in the MapLink config; they will spawn fresh here");
+					m_MLPlayerStoreCache.Remove(identity.GetId());
+					return false;
+				}
 				MLNotification.Send(identity, "Map Link", "Redirecting to the correct server - " + FromServerName, "set:maplink_icons image:redirect", 16);
 				UServerData.SendRedirectRPC(serverData, identity);
 				MLLog.Info("Player " + identity.GetId() + " Redirected to correct server " +  FromServerName);
@@ -108,6 +125,11 @@ modded class MissionServer extends MissionBase
 				MapLinkSpawnPointPos pointPos;
 				if (!Class.CastTo(pointPos, GetMapLinkConfig().SpawnPointPos(transferPoint))){
 					serverData = UServerData.Cast(GetMapLinkConfig().GetServer(FromServerName));
+					if (!serverData){
+						MLLog.Err("Cannot send player " + identity.GetId() + " back to '" + FromServerName + "' - no Servers entry in the MapLink config; they will spawn fresh here");
+						m_MLPlayerStoreCache.Remove(identity.GetId());
+						return false;
+					}
 					MLNotification.Send(identity, "Map Link", "Error On Connect - This server isn't set up correctly, sending you back to your original server - " + playerdata.m_Server, "set:maplink_icons image:redirect", 16);
 					UServerData.SendRedirectRPC(serverData, identity);
 					MLLog.Err("Server isn't set up to receive this arrival point(" + transferPoint + ") Player " + identity.GetId() + " Redirected back to previous server " +  playerdata.m_Server);

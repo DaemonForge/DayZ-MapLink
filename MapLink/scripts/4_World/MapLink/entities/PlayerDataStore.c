@@ -50,19 +50,9 @@ class PlayerDataStore extends Managed{
 		this.SavePlayer(player);
 	}	
 	
-	void ~PlayerDataStore(){
-		//MLLog.Debug("~PlayerDataStore() - " + GUID);
-		delete m_HealthZones;
-		delete m_Modifiers;
-		delete m_Agents;
-		delete m_Stats;
-		delete m_Attachments;
-		delete m_Stomach;
-		delete m_MetaData;
-		delete m_Symptoms;
-		delete m_ArrowsData;
-	}
-	
+	// No destructor: all members are autoptr and auto-release; force-`delete`
+	// dangles refs held by in-flight save/load callbacks.
+
 	
 	string ToJson(){
 		return UJSONHandler<PlayerDataStore>.ToString(this);

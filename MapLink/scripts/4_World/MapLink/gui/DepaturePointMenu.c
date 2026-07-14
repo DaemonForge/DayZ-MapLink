@@ -56,8 +56,7 @@ class DeparturePointMenu extends UIScriptedMenu
 			CountDownTimer.Stop();
 			m_TransferingTimeFrame.Show(false);
 		}
-		delete dPointWidgets;
-		delete CountDownTimer;
+		// dPointWidgets/CountDownTimer are autoptr - released automatically
 	}
 	
 	void SetDeparturePoint(MapLinkDepaturePoint dPoint){
@@ -71,10 +70,14 @@ class DeparturePointMenu extends UIScriptedMenu
 		if (!dPointWidgets){
 			 dPointWidgets = new array<autoptr DeparturePointWidget>;
 		}
+		// Compare in config-NAME space: spawn points reference servers by friendly Name,
+		// while UFConfig().ServerID is the runtime ID - a raw ID compare never matched,
+		// so the CURRENT server's own arrival points were listed as travel destinations
+		string curName = GetMapLinkConfig().CurrentServerName();
 		for (int i = 0; i < m_MapLinkDepaturePoint.ArrivalPoints.Count(); i++){
 			MapLinkArrivalPoint arrivalPoint = MapLinkArrivalPoint.Cast(m_MapLinkDepaturePoint.ArrivalPoints.Get(i).Get());
 			for (int j = 0; j < arrivalPoint.SpawnPoints.Count(); j++){
-				if (arrivalPoint.SpawnPoints.Get(j).ServerName != UFConfig().ServerID){
+				if (arrivalPoint.SpawnPoints.Get(j).ServerName != curName){
 					dPointWidgets.Insert(new DeparturePointWidget(m_ArrivalPoints, this, m_MapLinkDepaturePoint.ArrivalPoints.Get(i), arrivalPoint.SpawnPoints.Get(j)));
 				}
 			}

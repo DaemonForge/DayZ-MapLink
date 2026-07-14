@@ -58,13 +58,21 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 		m_Queue_Frame 		= Widget.Cast(m_Root.FindAnyWidget("Queue_Frame"));
 		m_Queue_Text 		= TextWidget.Cast(m_Root.FindAnyWidget("Queue_Text"));
 		
-		UServerData serverData = UServerData.Cast(GetMapLinkConfig().GetServer(spawnPoint.ServerName));
-		if (serverData.QueryPort > 0){
+		UServerData serverData = UServerData.Cast(GetMapLinkConfig().GetServer(spawnPoint.ServerName, false));
+		if (serverData && serverData.QueryPort > 0){
 			m_Status_Frame.Show(true);
+			if (m_Status_Text){
+				m_Status_Text.SetText("...");
+			}
 			m_LookupCid = UF().api().SteamQuery(serverData.IP, serverData.QueryPort.ToString(), this, "UpdateServerStatus");
-			
+
 			m_ServerOnline = false;
 		} else {
+			// serverData null = this spawn point's ServerName has no Servers entry - previously
+			// a client NULL crash the moment the terminal opened
+			if (!serverData){
+				MLLog.Err("Departure UI: no Servers entry named '" + spawnPoint.ServerName + "' - check the MapLink config");
+			}
 			m_Status_Frame.Show(false);
 		}
 		
@@ -74,7 +82,9 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 		if (m_ArrivalPoint.Cost > 0){
 			m_Cost_Frame.Show(true);
 			m_Cost_Text.SetText(m_ArrivalPoint.Cost.ToString());
-			string costImage = GetMapLinkConfig().GetCurrency(m_ArrivalPoint.AcceptedCurrencyId).GetIcon();
+			// GetCostIcon is null-safe with a fallback icon; GetCurrency().GetIcon() NULL-crashed
+			// the client when AcceptedCurrencyId referenced a deleted/duplicate-ID currency
+			string costImage = GetMapLinkConfig().GetCostIcon(m_ArrivalPoint.AcceptedCurrencyId);
 			//Print("[MAPLINK] Settings Cost Image " + costImage);
 			m_Cost_Image.LoadImageFile(0, costImage);
 			
@@ -91,7 +101,13 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 			m_Cost_Frame.Show(false);
 		}
 		
-		m_Map_Text.SetText(GetMapLinkConfig().GetNiceMapName(serverData.Map));
+		// serverData can be null when the spawn point references a missing Servers entry -
+		// fall back to the raw server name instead of NULL-crashing
+		if (serverData){
+			m_Map_Text.SetText(GetMapLinkConfig().GetNiceMapName(serverData.Map));
+		} else {
+			m_Map_Text.SetText(spawnPoint.ServerName);
+		}
 		
 		// Check for blacklisted items on the target server
 		m_TargetServerName = spawnPoint.ServerName;

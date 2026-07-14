@@ -21,7 +21,10 @@ class MapLinkCountTimerWidget  extends ScriptedWidgetEventHandler {
 	
 	void ~MapLinkCountTimerWidget(){
 		if (m_Root){
-			m_Root.Show(false);
+			// Unlink, not just hide: the widget is workspace-parented, so hiding
+			// alone would strand it (and its dangling SetHandler) until game exit
+			m_Root.Unlink();
+			m_Root = null;
 		}
 		if (m_Timer ){
 			if ( m_Timer.IsRunning()){

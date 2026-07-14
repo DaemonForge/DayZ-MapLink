@@ -244,9 +244,7 @@ class MapLinkCurrency extends Managed {
 		return "set:maplink_money image:"+Icon;
 	}
 	
-	void ~MapLinkCurrency(){
-		if (MoneyValues) delete MoneyValues;
-	}
+	// No destructor: MoneyValues is autoptr and auto-releases.
 }
 
 class MapLinkMoneyValue extends Managed{

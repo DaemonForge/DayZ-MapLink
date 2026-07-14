@@ -1,6 +1,10 @@
 class UServerData extends Managed {
-	
+
 	string Name;
+	// This server's UFramework.json ServerID (e.g. "uf1-chernarus"). Name stays the friendly
+	// display/reference name used by spawn points and the UI; ServerID lets runtime lookups
+	// keyed by UFConfig().ServerID resolve without forcing admins to rename everything.
+	string ServerID = "";
 	string Map;
 	string IP;
 	int Port = 2302;
@@ -8,11 +12,17 @@ class UServerData extends Managed {
 	string Password = "";
 	string RespawnServer = "";
 	autoptr TStringArray ItemBlacklist = new TStringArray;
-	
+
 	void UServerData(string ip, int port = 2302, string password = ""){
 		IP = ip;
 		Port = port;
 		Password = password;
+	}
+
+	// True when this entry is referenced by either its friendly Name or its ServerID
+	bool Is(string nameOrId){
+		if (nameOrId == "") return false;
+		return (Name == nameOrId || ServerID == nameOrId);
 	}
 	
 	bool IsItemBlacklisted(string itemType){

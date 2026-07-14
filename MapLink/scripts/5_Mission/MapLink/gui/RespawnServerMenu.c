@@ -83,17 +83,7 @@ class RespawnServerMenu extends ScriptedWidgetEventHandler
 	}
 	
 	// --- Static helpers ---
-	
-	static UServerData FindServerByName(TMapLinkServerDataArray servers, string name)
-	{
-		for (int i = 0; i < servers.Count(); i++)
-		{
-			if (servers.Get(i) && servers.Get(i).Name == name)
-				return servers.Get(i);
-		}
-		return NULL;
-	}
-	
+
 	static array<ref RespawnServerEntry> BuildEligibleServers()
 	{
 		autoptr array<ref RespawnServerEntry> entries = new array<ref RespawnServerEntry>;
@@ -101,22 +91,24 @@ class RespawnServerMenu extends ScriptedWidgetEventHandler
 		if (!config || !config.Servers || config.Servers.Count() == 0) return entries;
 		
 		string currentServerName = UFConfig().ServerID;
-		UServerData currentServerData = FindServerByName(config.Servers, currentServerName);
+		UServerData currentServerData = config.GetServer(currentServerName, false);
 		
 		string respawnOverride = "";
 		if (currentServerData)
 			respawnOverride = currentServerData.RespawnServer;
 		
-		bool hasSpecificOverride = (respawnOverride != "" && respawnOverride != currentServerName && respawnOverride != "ANYBLANK");
+		bool overrideIsSelf = (respawnOverride == currentServerName || (currentServerData && currentServerData.Is(respawnOverride)));
+		bool hasSpecificOverride = (respawnOverride != "" && !overrideIsSelf && respawnOverride != "ANYBLANK");
 		bool hasAnyBlank = (respawnOverride == "ANYBLANK");
 		
 		if (hasSpecificOverride)
 		{
-			// Specific RespawnServer: only that one server is eligible
-			UServerData respawnServer = FindServerByName(config.Servers, respawnOverride);
-			if (respawnServer)
+			// Specific RespawnServer: only that one server is eligible (must have an IP -
+			// a blank-IP target would auto-redirect players to an empty address)
+			UServerData respawnServer = config.GetServer(respawnOverride, false);
+			if (respawnServer && respawnServer.IP != "")
 			{
-				if (respawnServer.RespawnServer == "" || respawnServer.RespawnServer == respawnServer.Name)
+				if (respawnServer.RespawnServer == "" || respawnServer.Is(respawnServer.RespawnServer))
 					entries.Insert(new RespawnServerEntry(respawnServer.Name, respawnServer.Map, respawnServer.IP, respawnServer.Port, respawnServer.Password, respawnServer.QueryPort, false));
 				else
 					MLLog.Info("RespawnServerMenu: Override target '" + respawnServer.Name + "' has its own RespawnServer set, skipping");
@@ -130,13 +122,13 @@ class RespawnServerMenu extends ScriptedWidgetEventHandler
 				UServerData srv = config.Servers.Get(i);
 				if (!srv || srv.IP == "") continue;
 				
-				if (srv.Name == currentServerName)
+				if (srv.Is(currentServerName))
 					continue; // Can't respawn here - ANYBLANK forces a different server
 				
 				// Only include servers with blank RespawnServer (or self-referencing)
-				if (srv.RespawnServer != "" && srv.RespawnServer != srv.Name)
+				if (srv.RespawnServer != "" && !srv.Is(srv.RespawnServer))
 					continue;
-				
+
 				entries.Insert(new RespawnServerEntry(srv.Name, srv.Map, srv.IP, srv.Port, srv.Password, srv.QueryPort, false));
 			}
 		}
@@ -148,9 +140,9 @@ class RespawnServerMenu extends ScriptedWidgetEventHandler
 				UServerData srv2 = config.Servers.Get(k);
 				if (!srv2 || srv2.IP == "") continue;
 				
-				bool isCurrent2 = (srv2.Name == currentServerName);
+				bool isCurrent2 = srv2.Is(currentServerName);
 				
-				if (!isCurrent2 && srv2.RespawnServer != "" && srv2.RespawnServer != srv2.Name)
+				if (!isCurrent2 && srv2.RespawnServer != "" && !srv2.Is(srv2.RespawnServer))
 					continue;
 				
 				entries.Insert(new RespawnServerEntry(srv2.Name, srv2.Map, srv2.IP, srv2.Port, srv2.Password, srv2.QueryPort, isCurrent2));
@@ -195,10 +187,13 @@ class RespawnServerMenu extends ScriptedWidgetEventHandler
 		if (!config || !config.Servers || config.Servers.Count() == 0) return false;
 		
 		string currentServerName = UFConfig().ServerID;
-		UServerData currentServerData = FindServerByName(config.Servers, currentServerName);
+		UServerData currentServerData = config.GetServer(currentServerName, false);
 		if (!currentServerData) return false;
 		
-		return (currentServerData.RespawnServer != "" && currentServerData.RespawnServer != currentServerName);
+		// Is() so a RespawnServer set to this server's own friendly Name (while the runtime
+		// ID differs) is correctly treated as "no override" - raw compare caused every
+		// respawn to force a full disconnect/reconnect against the same server
+		return (currentServerData.RespawnServer != "" && !currentServerData.Is(currentServerData.RespawnServer));
 	}
 	
 	// Returns the direct RespawnServer entry if current server has a specific (non-ANYBLANK) override
@@ -208,18 +203,22 @@ class RespawnServerMenu extends ScriptedWidgetEventHandler
 		if (!config || !config.Servers || config.Servers.Count() == 0) return NULL;
 		
 		string currentServerName = UFConfig().ServerID;
-		UServerData currentServerData = FindServerByName(config.Servers, currentServerName);
+		UServerData currentServerData = config.GetServer(currentServerName, false);
 		if (!currentServerData) return NULL;
 		
 		string respawnOverride = currentServerData.RespawnServer;
-		if (respawnOverride == "" || respawnOverride == currentServerName || respawnOverride == "ANYBLANK")
+		// Is() self-check: an override naming this server's own friendly Name is not a
+		// redirect (raw ServerID compare caused an infinite self-reconnect loop on respawn)
+		if (respawnOverride == "" || currentServerData.Is(respawnOverride) || respawnOverride == "ANYBLANK")
 			return NULL;
-		
-		UServerData target = FindServerByName(config.Servers, respawnOverride);
-		if (!target) return NULL;
-		
+
+		UServerData target = config.GetServer(respawnOverride, false);
+		// Blank-IP target would auto-redirect the player to an empty address in a loop with
+		// no menu fallback - treat it as no override so the normal respawn flow runs
+		if (!target || target.IP == "") return NULL;
+
 		// Make sure the target doesn't have its own RespawnServer pointing elsewhere
-		if (target.RespawnServer != "" && target.RespawnServer != target.Name)
+		if (target.RespawnServer != "" && !target.Is(target.RespawnServer))
 			return NULL;
 		
 		return new RespawnServerEntry(target.Name, target.Map, target.IP, target.Port, target.Password, target.QueryPort, false);

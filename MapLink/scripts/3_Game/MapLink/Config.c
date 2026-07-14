@@ -24,11 +24,17 @@ class MapLinkConfig extends UFConfigBase {
 	
 	override void SetDefaults(){
 		/*
-	
-		  This is to set the defaults for the mod before requesting a load so that way 
+
+		  This is to set the defaults for the mod before requesting a load so that way
 		if it doesn't exsit the API will create the file
-	
+
 		*/
+		// Clear first: Load() can run repeatedly (refresh/retry) and a failed load leaves
+		// these arrays populated - without clearing, placeholders stack up on every attempt
+		Servers.Clear();
+		DepaturePoints.Clear();
+		ArrivalPoints.Clear();
+		Currencies.Clear();
 		Servers.Insert(new UServerData(""));
 		DepaturePoints.Insert(new MapLinkDepaturePoint("Demo000"));
 		ArrivalPoints.Insert(new MapLinkArrivalPoint("Demo000"));
@@ -38,6 +44,8 @@ class MapLinkConfig extends UFConfigBase {
 
 	override void OnDataReceive(){
 		SetDataReceived();
+		m_EverReceived = true;
+		m_CurrentNameCache = ""; // config content may have changed - re-resolve on next use
 		if (!ConfigVersion || ConfigVersion != CurrentVersion){
 			 ConfigVersion = CurrentVersion;
 			LogLevel_File = 3;
@@ -45,6 +53,10 @@ class MapLinkConfig extends UFConfigBase {
 			Save(); //Resave the upgrade Version Back to the server
 		}
 		MLLog.SetLogLevels(LogLevel_File, LogLevel_API);
+		MLLog.Info("Config loaded: " + Servers.Count() + " servers, " + ArrivalPoints.Count() + " arrival points, " + DepaturePoints.Count() + " departure points, " + Currencies.Count() + " currencies");
+		if (g_Game.IsServer() && !GetServer(UFConfig().ServerID, false)){
+			MLLog.Err("This server's ID '" + UFConfig().ServerID + "' has no entry in the MapLink Servers config - transfers and respawn redirects will NOT work until it is added");
+		}
 		if (Currencies && Currencies.Count()){
 			for (int i = 0; i < Currencies.Count(); i++){
 				autoptr TStringIntMap currenciesMap = new TStringIntMap;
@@ -57,14 +69,61 @@ class MapLinkConfig extends UFConfigBase {
 		Valiate();
 	}
 	
+	// Once a config problem has been reported, don't re-Err on every 90s reload - one crash-log
+	// entry per boot per problem class is signal; hundreds are noise
+	protected bool m_WarnedConfigProblems = false;
+
 	void Valiate(){
-		
-		
+		// Server-only: these are admin-actionable and Err writes to the crash log, so don't
+		// spam every connecting client with them.
+		if (!g_Game.IsServer()) return;
+		if (m_WarnedConfigProblems) return;
+		bool foundProblem = false;
+		int i;
+		int j;
+		// An older settings-page build could add currencies WITHOUT an ID; a missing JSON ID
+		// deserializes as 0, silently colliding with the first currency. Duplicate IDs make
+		// AcceptedCurrencyId lookups ambiguous and portal deletes miss.
+		if (Currencies){
+			for (i = 0; i < Currencies.Count(); i++){
+				if (!Currencies.Get(i)) continue;
+				for (j = i + 1; j < Currencies.Count(); j++){
+					if (Currencies.Get(j) && Currencies.Get(i).ID == Currencies.Get(j).ID){
+						MLLog.Err("Currencies '" + Currencies.Get(i).Name + "' and '" + Currencies.Get(j).Name + "' share ID " + Currencies.Get(i).ID + " - fix the IDs in the MapLink settings page or one will be unusable");
+						foundProblem = true;
+					}
+				}
+			}
+		}
+		// GetServer matches Name OR ServerID (first hit wins), so a ServerID colliding with
+		// another entry's Name/ServerID silently resolves by array order - misrouting
+		// transfers and respawn redirects. Warn loudly instead.
+		if (Servers){
+			for (i = 0; i < Servers.Count(); i++){
+				UServerData a = Servers.Get(i);
+				if (!a) continue;
+				for (j = i + 1; j < Servers.Count(); j++){
+					UServerData b = Servers.Get(j);
+					if (!b) continue;
+					if ((a.ServerID != "" && (a.ServerID == b.Name || a.ServerID == b.ServerID)) || (b.ServerID != "" && b.ServerID == a.Name)){
+						MLLog.Err("Server entries '" + a.Name + "' and '" + b.Name + "' have colliding Name/ServerID values - lookups will resolve to whichever is first; fix them in the MapLink settings page");
+						foundProblem = true;
+					}
+				}
+			}
+		}
+		if (foundProblem){
+			m_WarnedConfigProblems = true;
+		}
 	}	
 	
 	
+	// True once ANY load has succeeded - defaults must only apply before the first receive,
+	// or a transient failed refresh would wipe a previously-good config down to placeholders
+	protected bool m_EverReceived = false;
+
 	override void Load(){
-		if (!m_DataReceived){
+		if (!m_EverReceived){
 			SetDefaults();
 		}
 		m_DataReceived = false;
@@ -90,7 +149,37 @@ class MapLinkConfig extends UFConfigBase {
 			OnDataReceive();
 		} else {
 			MLLog.Err("CallBack Failed errorCode: Invalid Data");
+			ScheduleRetry();
 		}
+	}
+
+	// A failed config load was previously SILENT (base OnError just clears the callback),
+	// leaving the config stuck on placeholder defaults with no retry - every dependent
+	// lookup (GetServer etc.) then fails until a mission restart
+	protected bool m_RetryScheduled = false;
+
+	override void OnError(int errorCode) {
+		super.OnError(errorCode);
+		MLLog.Err("Config load failed (error " + errorCode + ") - retrying in 60s");
+		ScheduleRetry();
+	}
+
+	override void OnTimeout() {
+		super.OnTimeout();
+		MLLog.Err("Config load timed out - retrying in 60s");
+		ScheduleRetry();
+	}
+
+	protected void ScheduleRetry(){
+		if (m_RetryScheduled) return;
+		m_RetryScheduled = true;
+		g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(this.RetryLoad, 60000, false);
+	}
+
+	protected void RetryLoad(){
+		m_RetryScheduled = false;
+		MLLog.Info("Retrying config load");
+		Load();
 	}
 	
 	MapLinkDepaturePoint GetDepaturePoint(vector Pos){
@@ -132,15 +221,33 @@ class MapLinkConfig extends UFConfigBase {
 	}
 	
 	
-	MapLinkSpawnPointPos SpawnPointPos(string arrivalPoint){
-		return GetSpawnPointPos(UFConfig().ServerID, arrivalPoint);
+	// Spawn points and protection times reference servers by their config NAME, but the
+	// runtime identifies this server by UFConfig().ServerID - resolve the ID to the config
+	// entry's Name (via the ServerID field or an exact Name match) before matching.
+	// Cached per config load: called per spawn point during login bursts.
+	protected string m_CurrentNameCache = "";
+
+	string CurrentServerName(){
+		if (m_CurrentNameCache != ""){
+			return m_CurrentNameCache;
+		}
+		UServerData cur = GetServer(UFConfig().ServerID, false);
+		if (cur && cur.Name != ""){
+			m_CurrentNameCache = cur.Name;
+			return m_CurrentNameCache;
+		}
+		return UFConfig().ServerID;
 	}
-	
+
+	MapLinkSpawnPointPos SpawnPointPos(string arrivalPoint){
+		return GetSpawnPointPos(CurrentServerName(), arrivalPoint);
+	}
+
 	int GetProtectionTime(string arrivalPoint){
 		for (int i = 0; i < ArrivalPoints.Count(); i++){
 			//Print("GetProtectionTime - Is: " + arrivalPoint + " -> " + ArrivalPoints.Get(i).Name);
 			if (ArrivalPoints.Get(i).Name == arrivalPoint){
-				return ArrivalPoints.Get(i).ProtectionTime(UFConfig().ServerID);
+				return ArrivalPoints.Get(i).ProtectionTime(CurrentServerName());
 			}
 		}
 		MLLog.Err("GetProtectionTime - Failed to Get Protection Time for " + arrivalPoint);
@@ -157,13 +264,17 @@ class MapLinkConfig extends UFConfigBase {
 		return NULL;
 	}
 	
-	UServerData GetServer(string serverName){
+	UServerData GetServer(string serverName, bool warnIfMissing = true){
 		for(int i = 0; i < Servers.Count(); i++){
-			if (Servers.Get(i).Name == serverName){
+			if (Servers.Get(i) && Servers.Get(i).Is(serverName)){
 				return UServerData.Cast(Servers.Get(i));
 			}
 		}
-		MLLog.Err("GetServer - Failed to Get Server Data for " + serverName);
+		// Quiet mode is fully silent: it runs on hot paths (per spawn point, per respawn) and
+		// OnDataReceive already logs the missing-current-server condition once per load
+		if (warnIfMissing){
+			MLLog.Err("GetServer - Failed to Get Server Data for " + serverName);
+		}
 		return NULL;
 	}
 	
@@ -242,12 +353,8 @@ class MapLinkConfig extends UFConfigBase {
 		return "";
 	}
 	
-	void ~MapLinkConfig(){
-		delete Currencies;
-		delete DepaturePoints;
-		delete ArrivalPoints;
-		delete Servers;
-	}
+	// No destructor: arrays are autoptr and auto-release; force-`delete` dangles
+	// refs still held by open menus/widgets -> heap corruption at teardown.
 }
 
 

@@ -671,9 +671,14 @@
       <input type="hidden" id="serverEditIdx" value="-1">
       <div class="settings-grid">
         <div class="full-width">
-          <label for="srv_name">Server Name (Unique ID) * <i class="info-icon" title="Must match the Server ID in your UFramework global config. Used everywhere to reference this server.">?</i></label>
+          <label for="srv_name">Server Name (Unique) * <i class="info-icon" title="Friendly unique name - referenced by arrival/departure points and shown in-game. If it is NOT this server's UFramework ServerID, set the Server ID field below.">?</i></label>
           <input type="text" id="srv_name" placeholder="e.g. Chernarus-PVE">
           <div class="field-error" id="srv_name_err">Server name is required and must be unique.</div>
+        </div>
+        <div class="full-width">
+          <label for="srv_serverid">UFramework Server ID <i class="info-icon" title="The ServerID from this server's UFramework.json (e.g. uf1-chernarus). Required when it differs from the Server Name above - the mod uses it to recognize which config entry is the server it is running on.">?</i></label>
+          <input type="text" id="srv_serverid" placeholder="e.g. uf1-chernarus (leave blank if same as Name)">
+          <div class="field-error" id="srv_serverid_err">Server ID must be unique and must not match another server's Name or Server ID.</div>
         </div>
         <div>
           <label for="srv_map">Map / World * <i class="info-icon" title="Pick a known map or choose 'Custom' and type the world name below.">?</i></label>
@@ -1079,6 +1084,7 @@
       if (editing) {
         var s = config.Servers[idx];
         document.getElementById('srv_name').value = s.Name||'';
+        document.getElementById('srv_serverid').value = s.ServerID||'';
         var mapSel = document.getElementById('srv_map'), found = false;
         for (var i = 0; i < mapSel.options.length; i++) { if (mapSel.options[i].value === s.Map && s.Map !== '__custom__') { found = true; break; } }
         if (found) {
@@ -1098,6 +1104,7 @@
         tempBlacklistItems = JSON.parse(JSON.stringify(s.ItemBlacklist||[]));
       } else {
         document.getElementById('srv_name').value = '';
+        document.getElementById('srv_serverid').value = '';
         document.getElementById('srv_map').value = '';
         document.getElementById('srv_map_custom').value = '';
         document.getElementById('srv_map_custom').style.display = 'none';
@@ -1117,6 +1124,7 @@
       clearErrors();
       var idx = parseInt(document.getElementById('serverEditIdx').value), editing = idx >= 0;
       var name = document.getElementById('srv_name').value.trim();
+      var serverId = document.getElementById('srv_serverid').value.trim();
       var mapVal = document.getElementById('srv_map').value;
       var map = (mapVal === '__custom__') ? document.getElementById('srv_map_custom').value.trim() : mapVal;
       var ip = document.getElementById('srv_ip').value.trim();
@@ -1127,11 +1135,26 @@
       var valid = true;
       if (!name) { showFieldError('srv_name','srv_name_err'); valid = false; }
       for (var i = 0; i < config.Servers.length; i++) { if (config.Servers[i].Name === name && i !== idx) { showFieldError('srv_name','srv_name_err'); valid = false; break; } }
+      // ServerID must not collide with any OTHER entry's Name or ServerID (the mod's
+      // GetServer matches both and resolves first-hit, so a collision silently misroutes
+      // transfers and respawn redirects) - and this entry's Name must not equal another's ServerID
+      if (serverId) {
+        for (var si = 0; si < config.Servers.length; si++) {
+          if (si === idx) continue;
+          if (config.Servers[si].Name === serverId || (config.Servers[si].ServerID && config.Servers[si].ServerID === serverId)) { showFieldError('srv_serverid','srv_serverid_err'); valid = false; break; }
+        }
+      }
+      for (var ni = 0; ni < config.Servers.length; ni++) {
+        if (ni === idx) continue;
+        if (config.Servers[ni].ServerID && config.Servers[ni].ServerID === name) { showFieldError('srv_name','srv_name_err'); valid = false; break; }
+      }
       if (!ip || !/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|[a-zA-Z0-9][a-zA-Z0-9\-]*(\.[a-zA-Z0-9\-]+)+)$/.test(ip)) { showFieldError('srv_ip','srv_ip_err'); valid = false; }
       if (respawn && respawn !== 'ANYBLANK') {
         var respawnExists = false;
         for (var ri = 0; ri < config.Servers.length; ri++) {
-          if (config.Servers[ri].Name === respawn && ri !== idx) { respawnExists = true; break; }
+          if (ri === idx) continue;
+          // The mod resolves RespawnServer via Name OR ServerID - accept both here
+          if (config.Servers[ri].Name === respawn || (config.Servers[ri].ServerID && config.Servers[ri].ServerID === respawn)) { respawnExists = true; break; }
         }
         if (!respawnExists) { showFieldError('srv_respawn','srv_respawn_err'); valid = false; }
       }
@@ -1146,7 +1169,7 @@
       if (!valid) return;
       var oldName = editing ? config.Servers[idx].Name : null;
       var cleanedBL = tempBlacklistItems.filter(function(item){ return item && item.trim(); }).map(function(item){ return item.trim(); });
-      var srv = { Name:name, Map:map, IP:ip, Port:port, QueryPort:qport, Password:pass, RespawnServer:respawn, ItemBlacklist:cleanedBL };
+      var srv = { Name:name, ServerID:serverId, Map:map, IP:ip, Port:port, QueryPort:qport, Password:pass, RespawnServer:respawn, ItemBlacklist:cleanedBL };
       if (editing) { config.Servers[idx] = srv; if (oldName && oldName !== name) renameServerRefs(oldName, name); }
       else { config.Servers.push(srv); }
       closeModal('serverModal'); renderServers(); updateBadgesAndStats(); markDirty();
