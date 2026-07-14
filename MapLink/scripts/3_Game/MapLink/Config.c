@@ -102,6 +102,17 @@ class MapLinkConfig extends UFConfigBase {
 			for (i = 0; i < Servers.Count(); i++){
 				UServerData a = Servers.Get(i);
 				if (!a) continue;
+				// A Servers entry saved by an older settings page has no QueryPort field, which
+				// deserializes to 0 - the departure UI then HIDES the online/offline status for
+				// that server with no error anywhere. Same for a blank IP (breaks status + travel).
+				if (a.QueryPort <= 0){
+					MLLog.Err("Server '" + a.Name + "' has no QueryPort - server status will not show on departure terminals; set it in the MapLink settings page");
+					foundProblem = true;
+				}
+				if (a.IP == ""){
+					MLLog.Err("Server '" + a.Name + "' has no IP - status and travel to it cannot work; set it in the MapLink settings page");
+					foundProblem = true;
+				}
 				for (j = i + 1; j < Servers.Count(); j++){
 					UServerData b = Servers.Get(j);
 					if (!b) continue;
