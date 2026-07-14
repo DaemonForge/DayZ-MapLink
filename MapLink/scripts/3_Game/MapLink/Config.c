@@ -70,7 +70,10 @@ class MapLinkConfig extends UFConfigBase {
 	}
 	
 	// Once a config problem has been reported, don't re-Err on every 90s reload - one crash-log
-	// entry per boot per problem class is signal; hundreds are noise
+	// entry per boot per problem class is signal; hundreds are noise.
+	// NonSerialized is load-bearing: the stored doc contains this field (serialized by an
+	// older build), so every reload's FromString would reset it to false and re-Err forever.
+	[NonSerialized()]
 	protected bool m_WarnedConfigProblems = false;
 
 	void Valiate(){
@@ -131,6 +134,7 @@ class MapLinkConfig extends UFConfigBase {
 	
 	// True once ANY load has succeeded - defaults must only apply before the first receive,
 	// or a transient failed refresh would wipe a previously-good config down to placeholders
+	[NonSerialized()]
 	protected bool m_EverReceived = false;
 
 	override void Load(){
@@ -167,6 +171,7 @@ class MapLinkConfig extends UFConfigBase {
 	// A failed config load was previously SILENT (base OnError just clears the callback),
 	// leaving the config stuck on placeholder defaults with no retry - every dependent
 	// lookup (GetServer etc.) then fails until a mission restart
+	[NonSerialized()]
 	protected bool m_RetryScheduled = false;
 
 	override void OnError(int errorCode) {
@@ -236,6 +241,7 @@ class MapLinkConfig extends UFConfigBase {
 	// runtime identifies this server by UFConfig().ServerID - resolve the ID to the config
 	// entry's Name (via the ServerID field or an exact Name match) before matching.
 	// Cached per config load: called per spawn point during login bursts.
+	[NonSerialized()]
 	protected string m_CurrentNameCache = "";
 
 	string CurrentServerName(){
