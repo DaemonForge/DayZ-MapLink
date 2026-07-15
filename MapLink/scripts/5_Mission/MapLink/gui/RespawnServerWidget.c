@@ -51,10 +51,12 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 		{
 			m_Status_Frame.Show(true);
 			m_LookupCid = UF().api().SteamQuery(entry.IP, entry.QueryPort.ToString(), this, "UpdateServerStatus");
+			MLLog.Info("Respawn status: querying " + entry.IP + ":" + entry.QueryPort + " for '" + entry.Name + "' cid=" + m_LookupCid);
 			m_ServerOnline = false;
 		}
 		else
 		{
+			MLLog.Err("Respawn UI: status hidden for '" + entry.Name + "' - QueryPort=" + entry.QueryPort + " in the config this client loaded");
 			m_Status_Frame.Show(false);
 		}
 		
@@ -109,6 +111,12 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 	
 	void UpdateServerStatus(int cid, int status, string oid, UFServerStatus data)
 	{
+		string dataStatus = "<null>";
+		if (data)
+		{
+			dataStatus = data.Status;
+		}
+		MLLog.Info("Respawn status callback cid=" + cid + " status=" + status + " data.Status=" + dataStatus);
 		if (status == UF_SUCCESS && m_Root && m_Root.IsVisible() && m_Status_Image && data)
 		{
 			if (data.Status == "Online")
@@ -137,7 +145,23 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 		}
 		else
 		{
-			MLLog.Err("RespawnServerWidget - Error Returning Status: " + status);
+			//Name the exact guard that failed instead of just the status code
+			bool rootOk = false;
+			if (m_Root)
+			{
+				rootOk = m_Root.IsVisible();
+			}
+			MLLog.Err("RespawnServerWidget - Error Returning Status: " + status + " (rootVisible=" + rootOk.ToString() + " statusImage=" + (m_Status_Image != null).ToString() + " data=" + (data != null).ToString() + ")");
+			//Show a visible failure state instead of leaving the row blank forever
+			if (m_Status_Image)
+			{
+				m_Status_Image.SetColor(ARGB(255, 255, 193, 7));
+			}
+			if (m_Status_Text)
+			{
+				m_Status_Text.SetText("Unknown");
+				m_Status_Text.SetColor(ARGB(255, 255, 193, 7));
+			}
 			m_ServerOnline = true; // Default to online if query fails
 		}
 	}

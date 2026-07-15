@@ -65,13 +65,15 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 				m_Status_Text.SetText("...");
 			}
 			m_LookupCid = UF().api().SteamQuery(serverData.IP, serverData.QueryPort.ToString(), this, "UpdateServerStatus");
-
+			MLLog.Info("Departure status: querying " + serverData.IP + ":" + serverData.QueryPort + " for '" + spawnPoint.ServerName + "' cid=" + m_LookupCid);
 			m_ServerOnline = false;
 		} else {
 			// serverData null = this spawn point's ServerName has no Servers entry - previously
 			// a client NULL crash the moment the terminal opened
 			if (!serverData){
 				MLLog.Err("Departure UI: no Servers entry named '" + spawnPoint.ServerName + "' - check the MapLink config");
+			} else {
+				MLLog.Err("Departure UI: status hidden for '" + spawnPoint.ServerName + "' - QueryPort=" + serverData.QueryPort + " in the config this client loaded");
 			}
 			m_Status_Frame.Show(false);
 		}
@@ -150,7 +152,12 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 	
 	
 	
-	void UpdateServerStatus(int cid, int status, string oid, UFServerStatus data){	
+	void UpdateServerStatus(int cid, int status, string oid, UFServerStatus data){
+		string dataStatus = "<null>";
+		if (data){
+			dataStatus = data.Status;
+		}
+		MLLog.Info("Departure status callback cid=" + cid + " status=" + status + " data.Status=" + dataStatus);
       	if (status == UF_SUCCESS &&  m_Root && m_Root.IsVisible() && m_Status_Image && data){  //If its a success
 			if (data.Status == "Online"){
 				m_Status_Image.SetColor(ARGB(255, 105, 240, 174));
@@ -174,7 +181,20 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 				m_Transfer_label.SetColor(ARGB(255, 255, 61, 0));
 			}
       	} else {
-			MLLog.Err("Error Returning Status: " + status );
+			//Name the exact guard that failed - "Error Returning Status: 200" with no detail hid this path
+			bool rootOk = false;
+			if (m_Root){
+				rootOk = m_Root.IsVisible();
+			}
+			MLLog.Err("Error Returning Status: " + status + " (rootVisible=" + rootOk.ToString() + " statusImage=" + (m_Status_Image != null).ToString() + " data=" + (data != null).ToString() + ")");
+			//Show a visible failure state instead of leaving "..." forever
+			if (m_Status_Image){
+				m_Status_Image.SetColor(ARGB(255, 255, 193, 7));
+			}
+			if (m_Status_Text){
+				m_Status_Text.SetText("Unknown");
+				m_Status_Text.SetColor(ARGB(255, 255, 193, 7));
+			}
 			m_ServerOnline = true; //For now to ensure if an error happens
 		}
 	}
