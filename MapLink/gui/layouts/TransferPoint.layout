@@ -1,5 +1,6 @@
 FrameWidgetClass rootFrame {
  visible 1
+ clipchildren 1
  size 1 110
  halign center_ref
  hexactpos 1
@@ -7,7 +8,6 @@ FrameWidgetClass rootFrame {
  hexactsize 0
  vexactsize 1
  scaled 1
- clipchildren 1
  priority 99
  {
   ImageWidgetClass rootBG {
@@ -19,7 +19,7 @@ FrameWidgetClass rootFrame {
    image0 "set:rover_imageset image:WhitePixel"
    mode blend
    "src alpha" 1
-   stretch 1
+   "stretch mode" stretch_w_h
   }
   ImageWidgetClass TransferImage {
    ignorepointer 1
@@ -39,7 +39,7 @@ FrameWidgetClass rootFrame {
   }
   ButtonWidgetClass Transfer {
    disabled 0
-   position -10 0
+   position 10 0
    size 210 56
    halign right_ref
    valign center_ref
@@ -49,7 +49,7 @@ FrameWidgetClass rootFrame {
    vexactsize 1
    scaled 1
    priority 30
-   style blank
+   style Default
    {
     ImageWidgetClass Transfer_bg {
      inheritalpha 1
@@ -62,12 +62,12 @@ FrameWidgetClass rootFrame {
      image0 "set:rover_imageset image:WhitePixel"
      mode blend
      "src alpha" 1
-     stretch 1
+     "stretch mode" stretch_w_h
     }
     PanelWidgetClass Transfer_border {
      inheritalpha 1
      ignorepointer 1
-     color 0.2902 0.4549 0.7529 1
+     color 0.29 0.455 0.753 1
      size 210 56
      hexactsize 1
      vexactsize 1
@@ -102,7 +102,7 @@ FrameWidgetClass rootFrame {
      imageTexture "{B2339B5821C5B380}MapLink/gui/data/go.edds"
      mode blend
      "src alpha" 1
-     stretch 1
+     "stretch mode" stretch_w_h
     }
    }
   }
@@ -119,8 +119,8 @@ FrameWidgetClass rootFrame {
    {
     TextWidgetClass ArrivalPoint_Name {
      ignorepointer 1
-     position 0 8
-     size 400 40
+     position 4 8
+     size 392 40
      hexactpos 1
      vexactpos 1
      hexactsize 1
@@ -271,7 +271,7 @@ FrameWidgetClass rootFrame {
        {
         ImageWidgetClass Status_Image {
          ignorepointer 1
-         color 0.7647 0.7255 0.6 1
+         color 0.765 0.725 0.6 1
          size 22 22
          valign center_ref
          hexactpos 1
@@ -287,7 +287,7 @@ FrameWidgetClass rootFrame {
         }
         TextWidgetClass Status_Text {
          ignorepointer 1
-         color 0.7647 0.7255 0.6 1
+         color 0.765 0.725 0.6 1
          size 1 28
          valign center_ref
          hexactpos 1
