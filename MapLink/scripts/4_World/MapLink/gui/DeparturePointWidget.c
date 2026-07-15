@@ -220,7 +220,20 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 			}
 			m_ServerOnline = true; //For now to ensure if an error happens
 		}
+		//The callback provably runs and sets the text, yet nothing draws - so measure the widget
+		//instead of reasoning about it. Map_Text is the control: an identical layout node that
+		//does draw. Both rects in the same frame separate "collapsed to zero size" from "wrapped
+		//off the clipped row" from "drawn after all", which reading the layout cannot.
+		if (m_Status_Text && m_Map_Text){
+			float sx, sy, sw, sh;
+			m_Status_Text.GetScreenPos(sx, sy);
+			m_Status_Text.GetScreenSize(sw, sh);
+			float mx, my, mw, mh;
+			m_Map_Text.GetScreenPos(mx, my);
+			m_Map_Text.GetScreenSize(mw, mh);
+			MLLog.Info("Departure geometry: Status_Text pos=" + sx + "," + sy + " size=" + sw + "x" + sh + " visHier=" + m_Status_Text.IsVisibleHierarchy().ToString() + " | Map_Text(control) pos=" + mx + "," + my + " size=" + mw + "x" + mh);
+		}
 	}
-        
-	
+
+
 }

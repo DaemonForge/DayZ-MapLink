@@ -155,13 +155,14 @@ FrameWidgetClass rootFrame {
        vexactsize 1
        scaled 1
       }
-      WrapSpacerWidgetClass Map_Frame {
+      GridSpacerWidgetClass Map_Frame {
        ignorepointer 1
        size 1 1
        hexactsize 0
        vexactsize 0
        Padding 4
        "Size To Content H" 1
+       Rows 1
        {
         ImageWidgetClass Map_Image {
          ignorepointer 1
@@ -206,7 +207,7 @@ FrameWidgetClass rootFrame {
         }
        }
       }
-      WrapSpacerWidgetClass Cost_Frame {
+      GridSpacerWidgetClass Cost_Frame {
        visible 0
        ignorepointer 1
        size 1 1
@@ -214,6 +215,7 @@ FrameWidgetClass rootFrame {
        vexactsize 0
        Padding 4
        "Size To Content H" 1
+       Rows 1
        {
         ImageWidgetClass Cost_Image {
          ignorepointer 1
@@ -258,13 +260,14 @@ FrameWidgetClass rootFrame {
         }
        }
       }
-      WrapSpacerWidgetClass Status_Frame {
+      GridSpacerWidgetClass Status_Frame {
        ignorepointer 1
        size 1 1
        hexactsize 0
        vexactsize 0
        Padding 4
        "Size To Content H" 1
+       Rows 1
        {
         ImageWidgetClass Status_Image {
          ignorepointer 1
@@ -311,7 +314,7 @@ FrameWidgetClass rootFrame {
         }
        }
       }
-      WrapSpacerWidgetClass PlayerCount_Frame {
+      GridSpacerWidgetClass PlayerCount_Frame {
        visible 0
        ignorepointer 1
        size 1 1
@@ -319,6 +322,7 @@ FrameWidgetClass rootFrame {
        vexactsize 0
        Padding 4
        "Size To Content H" 1
+       Rows 1
        {
         ImageWidgetClass PlayerCount_Image {
          ignorepointer 1
@@ -363,7 +367,7 @@ FrameWidgetClass rootFrame {
         }
        }
       }
-      WrapSpacerWidgetClass Queue_Frame {
+      GridSpacerWidgetClass Queue_Frame {
        visible 0
        ignorepointer 1
        size 1 1
@@ -371,6 +375,7 @@ FrameWidgetClass rootFrame {
        vexactsize 0
        Padding 4
        "Size To Content H" 1
+       Rows 1
        {
         ImageWidgetClass Queue_Image {
          ignorepointer 1
