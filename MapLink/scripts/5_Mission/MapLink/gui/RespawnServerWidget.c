@@ -5,6 +5,7 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 	RespawnServerMenu		m_Parent;
 	RespawnServerEntry		m_Entry;
 	int						m_LookupCid;
+	bool					m_StatusAnswered = false;
 	bool					m_ServerOnline = true;
 	
 	Widget					m_Root;
@@ -52,6 +53,10 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 			m_Status_Frame.Show(true);
 			m_LookupCid = UF().api().SteamQuery(entry.IP, entry.QueryPort.ToString(), this, "UpdateServerStatus");
 			MLLog.Info("Respawn status: querying " + entry.IP + ":" + entry.QueryPort + " for '" + entry.Name + "' cid=" + m_LookupCid);
+			// Watchdog: the ONLY way to tell "response never reached the callback" apart from
+			// "the diagnostic log itself never shipped". Removed in the destructor so the queue
+			// can't fire into a freed widget.
+			g_Game.GetCallQueue(CALL_CATEGORY_GUI).CallLater(this.StatusWatchdog, 10000, false);
 			m_ServerOnline = false;
 		}
 		else
@@ -67,6 +72,25 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 	void ~RespawnServerWidget()
 	{
 		UF().RequestCallCancel(m_LookupCid);
+		//A queued call into a freed widget is heap corruption
+		g_Game.GetCallQueue(CALL_CATEGORY_GUI).Remove(this.StatusWatchdog);
+	}
+
+	// Fires only if UpdateServerStatus never ran - the backend answers in ~70ms, so at 10s
+	// a silent callback is the finding, not a slow server.
+	void StatusWatchdog()
+	{
+		if (m_StatusAnswered) return;
+		MLLog.Err("Respawn status WATCHDOG: no callback for cid=" + m_LookupCid + " after 10s - the response never reached UpdateServerStatus");
+		if (m_Status_Image)
+		{
+			m_Status_Image.SetColor(ARGB(255, 255, 193, 7));
+		}
+		if (m_Status_Text)
+		{
+			m_Status_Text.SetText("Unknown");
+			m_Status_Text.SetColor(ARGB(255, 255, 193, 7));
+		}
 	}
 	
 	override bool OnClick(Widget w, int x, int y, int button)
@@ -111,6 +135,7 @@ class RespawnServerWidget extends ScriptedWidgetEventHandler
 	
 	void UpdateServerStatus(int cid, int status, string oid, UFServerStatus data)
 	{
+		m_StatusAnswered = true;
 		string dataStatus = "<null>";
 		if (data)
 		{

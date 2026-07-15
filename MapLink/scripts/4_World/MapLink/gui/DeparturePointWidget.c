@@ -6,6 +6,7 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 	MapLinkArrivalPointsRef		m_ArrivalPoint;
 	MapLinkSpawnPoint			m_MapLinkSpawnPoint;
 	int 						m_LookupCid;
+	bool						m_StatusAnswered = false;
 	bool 						m_ServerOnline = true;
 	bool						m_HasEnoughMoney = true;
 	bool						m_HasBlacklistedItems = false;
@@ -66,6 +67,11 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 			}
 			m_LookupCid = UF().api().SteamQuery(serverData.IP, serverData.QueryPort.ToString(), this, "UpdateServerStatus");
 			MLLog.Info("Departure status: querying " + serverData.IP + ":" + serverData.QueryPort + " for '" + spawnPoint.ServerName + "' cid=" + m_LookupCid);
+			// Watchdog: the ONLY way to tell "response never reached the callback" apart from
+			// "the diagnostic log itself never shipped" - every other trace lives inside the
+			// callback that may never run. Removed in the destructor so the queue can't fire
+			// into a freed widget.
+			g_Game.GetCallQueue(CALL_CATEGORY_GUI).CallLater(this.StatusWatchdog, 10000, false);
 			m_ServerOnline = false;
 		} else {
 			// serverData null = this spawn point's ServerName has no Servers entry - previously
@@ -132,6 +138,22 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 		
 	void ~DeparturePointWidget(){
 		UF().RequestCallCancel(m_LookupCid);
+		//Must outlive nothing: a queued call into a freed widget is heap corruption
+		g_Game.GetCallQueue(CALL_CATEGORY_GUI).Remove(this.StatusWatchdog);
+	}
+
+	// Fires only if UpdateServerStatus never ran. The backend answers this query in ~70ms
+	// (30s is the REST read timeout), so at 10s a silent callback is the finding, not a slow server.
+	void StatusWatchdog(){
+		if (m_StatusAnswered) return;
+		MLLog.Err("Departure status WATCHDOG: no callback for cid=" + m_LookupCid + " after 10s - the response never reached UpdateServerStatus");
+		if (m_Status_Image){
+			m_Status_Image.SetColor(ARGB(255, 255, 193, 7));
+		}
+		if (m_Status_Text){
+			m_Status_Text.SetText("Unknown");
+			m_Status_Text.SetColor(ARGB(255, 255, 193, 7));
+		}
 	}
 	
 	override bool OnClick( Widget w, int x, int y, int button )
@@ -153,6 +175,7 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 	
 	
 	void UpdateServerStatus(int cid, int status, string oid, UFServerStatus data){
+		m_StatusAnswered = true;
 		string dataStatus = "<null>";
 		if (data){
 			dataStatus = data.Status;
