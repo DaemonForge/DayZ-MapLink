@@ -31,7 +31,7 @@ FrameWidgetClass rootFrame {
    hexactsize 1
    vexactsize 1
    scaled 1
-   fixaspect fixwidth
+   stretch 1
    image0 "set:maplink_icons image:boat"
    mode blend
    "src alpha" 1
@@ -173,7 +173,7 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         fixaspect fixwidth
+         stretch 1
          image0 "set:maplink_icons image:map"
          mode blend
          "src alpha" 1
@@ -226,7 +226,7 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         fixaspect fixwidth
+         stretch 1
          image0 "set:maplink_money image:dollar"
          mode blend
          "src alpha" 1
@@ -279,7 +279,7 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         fixaspect fixwidth
+         stretch 1
          image0 "set:maplink_icons image:status"
          mode blend
          "src alpha" 1
@@ -333,7 +333,7 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         fixaspect fixwidth
+         stretch 1
          image0 "set:maplink_icons image:players"
          mode blend
          "src alpha" 1
@@ -386,7 +386,7 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         fixaspect fixwidth
+         stretch 1
          image0 "set:maplink_icons image:queue"
          mode blend
          "src alpha" 1
