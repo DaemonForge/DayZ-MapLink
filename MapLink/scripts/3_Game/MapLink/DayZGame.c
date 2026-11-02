@@ -74,7 +74,10 @@ modded class DayZGame {
 		//validates the pick against the config and sends the redirect itself
 		if (rpc_type == MAPLINK_REQUESTRESPAWN && IsServer() && sender){
 			Param1<string> rrdata;
-			if (ctx.Read(rrdata)){
+			Man requester = sender.GetPlayer();
+			if (requester && requester.IsAlive()){
+				MLLog.Err("Player " + sender.GetId() + " asked for a respawn redirect while alive - ignored");
+			} else if (ctx.Read(rrdata)){
 				MapLinkConfig cfg = GetMapLinkConfig();
 				UServerData cur = cfg.GetServer(UFConfig().ServerID, false);
 				UServerData respawnTarget = cfg.GetServer(rrdata.param1, false);

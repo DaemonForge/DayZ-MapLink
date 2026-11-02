@@ -189,6 +189,14 @@ class MapLinkConfig extends UFConfigBase {
 				}
 			}
 		}
+		for (i = 0; i < Servers.Count(); i++){
+			UServerData rs = Servers.Get(i);
+			if (!rs || rs.RespawnServer == "" || rs.RespawnServer == "ANYBLANK" || rs.Is(rs.RespawnServer)) continue;
+			if (!GetRespawnTarget(rs)){
+				MLLog.Err("Server '" + rs.Name + "' RespawnServer '" + rs.RespawnServer + "' loops back to it or names a server not in Servers - dead players will respawn on '" + rs.Name + "' instead");
+				foundProblem = true;
+			}
+		}
 		if (foundProblem){
 			m_WarnedConfigProblems = true;
 		}
@@ -408,6 +416,10 @@ class MapLinkConfig extends UFConfigBase {
 				break;
 			}
 			target = GetServer(target.RespawnServer, false);
+			//A -> B -> A: following it would bounce the dead player between servers forever
+			if (target == cur){
+				break;
+			}
 		}
 		if (!target || target == cur){
 			return NULL;

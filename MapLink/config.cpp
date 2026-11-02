@@ -21,6 +21,7 @@ class CfgMods
         version="1.0";
         extra=0;
         type="mod";
+        defines[]={"MAPLINK"};
 	    dependencies[]={ "Game", "World", "Mission"};
 	    class defs
 	    {

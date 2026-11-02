@@ -115,15 +115,17 @@ modded class PlayerBase extends ManBase {
 		MLSavePlayer("");
 	}
 
-	//callback = method on this player that receives the API answer, "" = fire and forget
-	protected void MLSavePlayer(string callback){
+	//callback = method on this player that receives the API answer, "" = fire and forget.
+	//Returns the UF call id, -1 when nothing was sent (then no callback will ever come)
+	protected int MLSavePlayer(string callback){
+		int cid = -1;
 		if (m_MapLinkGUIDCache && m_MapLinkNameCache && g_Game.IsServer()){
 			MLLog.Debug("Saving Player to API " + m_MapLinkNameCache + "(" + m_MapLinkGUIDCache + ")" + " Health:  " + GetHealth("","Health") + " PlayTime: " +  StatGet(AnalyticsManagerServer.STAT_PLAYTIME) + " IsUnconscious: " + IsUnconscious() + " IsRestrained: " + IsRestrained() );
 			autoptr PlayerDataStore teststore = new PlayerDataStore(PlayerBase.Cast(this));
 			if (callback != ""){
-				UF().db(PLAYER_DB).Save("MapLink", m_MapLinkGUIDCache, teststore.ToJson(), this, callback);
+				cid = UF().db(PLAYER_DB).Save("MapLink", m_MapLinkGUIDCache, teststore.ToJson(), this, callback);
 			} else {
-				UF().db(PLAYER_DB).Save("MapLink", m_MapLinkGUIDCache, teststore.ToJson());
+				cid = UF().db(PLAYER_DB).Save("MapLink", m_MapLinkGUIDCache, teststore.ToJson());
 			}
 			//Unconscious players are still locked to this server - only the dead release the lock
 			if (IsAlive()){
@@ -132,9 +134,10 @@ modded class PlayerBase extends ManBase {
 				UF().db(PLAYER_DB).PublicSave("MapLink", m_MapLinkGUIDCache, SimpleValueStore.StoreValue(""),NULL,"");
 			}
 			MLLog.Debug("Completed Saving Player to API " + m_MapLinkNameCache + "(" + m_MapLinkGUIDCache + ")");
-		} else {
-			MLLog.Debug("Failed to save player to API");
+			return cid;
 		}
+		MLLog.Debug("Failed to save player to API");
+		return -1;
 	}
 
 	// --- Arrival save: the first save on a new server must land, or the API still says the
@@ -495,7 +498,7 @@ modded class PlayerBase extends ManBase {
 			MLLog.Err("Manual Travel of user " + MLPid() + " to " + arrivalPoint + " failed NULL Server Data");
 			return false;
 		}
-		string reason;
+		string reason = "You already have a transfer pending.";
 		if (m_MLPendingArrival != "" || !MLCanTravelNow(serverData, cost, id, reason)){
 			MLLog.Err("Manual Travel of user " + MLPid() + " to " + arrivalPoint + " on " + serverData.Name + " failed: " + reason);
 			MLNotify("MapLink - Transfer Blocked", reason);
@@ -567,7 +570,11 @@ modded class PlayerBase extends ManBase {
 		this.UFSaveTransferPoint(arrivalPoint);
 		SetAllowDamage(false);
 		MLLog.Info("Player: " + MLPid() + " saving for transfer to " + serverData.Name + " at ArrivalPoint: " + arrivalPoint);
-		MLSavePlayer("OnTravelSaveResult");
+		if (MLSavePlayer("OnTravelSaveResult") < 0){
+			//Nothing was sent, so no callback will ever come: fail now instead of leaving the
+			//player invulnerable, fare gone and flagged as transferring until they relog
+			OnTravelSaveResult(-1, UF_ERROR, m_MapLinkGUIDCache, "");
+		}
 	}
 
 	void OnTravelSaveResult(int cid, int status, string oid, string data){
@@ -581,6 +588,11 @@ modded class PlayerBase extends ManBase {
 		//Save not confirmed: the API may still hold the pre-transfer record, so the player stays
 		//here with their gear. The next periodic save clears the transfer flag on the API too.
 		MLLog.Err("Player: " + MLPid() + " transfer save to API failed with status " + status + " - transfer aborted, player kept here");
+		if (!IsAlive()){
+			//Already a corpse (killed on disconnect or during the save window): saving now would
+			//overwrite the alive record the API still holds with a dead one
+			return;
+		}
 		this.UFSaveTransferPoint("");
 		if (m_MLPendingCost > 0){
 			UAddMoney(GetMapLinkConfig().GetCurrencyKey(m_MLPendingCurrency), m_MLPendingCost);

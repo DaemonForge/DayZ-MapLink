@@ -47,14 +47,16 @@ class DeparturePointMenu extends UIScriptedMenu
 		return layoutRoot;
 	}
 
-	void ~DeparturePointMenu(){
+	//Close-time work lives here, not in the destructor: the global m_DeparturePointMenu keeps
+	//this object alive after CloseMenu, so the destructor only runs at the NEXT open
+	override void OnHide(){
+		super.OnHide();
 		MLUnLockControls();
 		if (CountDownTimer && CountDownTimer.IsRunning()){
 			//Closed mid-countdown (ESC): the server timer is still running, tell it to stop
 			SendCancel();
 			CountDownTimer.Stop();
 		}
-		// dPointWidgets/CountDownTimer are autoptr - released automatically
 	}
 
 	void SetDeparturePoint(MapLinkDepaturePoint dPoint){
