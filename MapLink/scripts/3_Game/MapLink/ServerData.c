@@ -24,7 +24,7 @@ class UServerData extends Managed {
 		if (nameOrId == "") return false;
 		return (Name == nameOrId || ServerID == nameOrId);
 	}
-	
+
 	bool IsItemBlacklisted(string itemType){
 		if (!ItemBlacklist || ItemBlacklist.Count() == 0){
 			return false;
@@ -37,8 +37,13 @@ class UServerData extends Managed {
 			if (pattern == ""){
 				continue;
 			}
-			// Partial match: check if item type contains the pattern
-			if (lowerType.Contains(pattern)){
+			// Exact class name, or "Prefix*" wildcard. A bare substring match blocked far more
+			// than intended ("Mag" matched every magazine AND every item containing "mag")
+			if (lowerType == pattern){
+				return true;
+			}
+			int starAt = pattern.Length() - 1;
+			if (starAt > 0 && pattern.Substring(starAt, 1) == "*" && lowerType.IndexOf(pattern.Substring(0, starAt)) == 0){
 				return true;
 			}
 			// Inheritance match: check if item inherits from the pattern class
@@ -48,7 +53,7 @@ class UServerData extends Managed {
 		}
 		return false;
 	}
-	
+
 	string FindFirstBlacklistedItem(Man player){
 		if (!player || !ItemBlacklist || ItemBlacklist.Count() == 0){
 			return "";
@@ -63,7 +68,7 @@ class UServerData extends Managed {
 		}
 		return "";
 	}
-	
+
 	string GetItemDisplayName(string className){
 		string displayName = className;
 		if (GetGame()){
@@ -77,7 +82,7 @@ class UServerData extends Managed {
 		}
 		return displayName;
 	}
-	
+
 	static void SendRedirectRPC(UServerData serverData, PlayerIdentity identity){
 		if (!serverData || !identity) return;
 		ScriptRPC rpc = new ScriptRPC();
@@ -87,7 +92,7 @@ class UServerData extends Managed {
 		rpc.Write(serverData.Password);
 		rpc.Send(null, MAPLINK_REDIRECTKICKED, true, identity);
 	}
-	
+
 	static UServerData ReadFromRPC(ParamsReadContext ctx){
 		string name, ip, password;
 		int port;

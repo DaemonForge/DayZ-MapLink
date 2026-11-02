@@ -18,14 +18,13 @@ class CfgMods
         credits="DaemonForge, Iceblade, Dumpgrah";
         author="DaemonForge";
         authorID="0";
-        version="0.1";
+        version="1.0";
         extra=0;
         type="mod";
-		inputs = "MapLink/inputs/inputs.xml";
 	    dependencies[]={ "Game", "World", "Mission"};
 	    class defs
 	    {
-			
+
 			class imageSets
 			{
 				files[]=
@@ -44,11 +43,11 @@ class CfgMods
 			class worldScriptModule
             {
                 value="";
-                files[]={ 
+                files[]={
 					"MapLink/scripts/4_World"
 				};
             };
-			
+
 	        class missionScriptModule
             {
                 value="";

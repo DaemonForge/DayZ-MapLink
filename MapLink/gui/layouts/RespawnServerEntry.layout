@@ -272,7 +272,7 @@ FrameWidgetClass rootFrame {
   }
   ButtonWidgetClass SelectServer {
    position -16 0
-   size 110 32
+   size 150 32
    halign right_ref
    valign center_ref
    hexactpos 1
@@ -284,7 +284,7 @@ FrameWidgetClass rootFrame {
     PanelWidgetClass SelectServer_panel {
      ignorepointer 1
      color 0 0 0 0
-     size 110 32
+     size 150 32
      hexactsize 1
      vexactsize 1
      scaled 1

@@ -7,21 +7,23 @@ class MapLinkConfig extends UFConfigBase {
 
 	string ConfigVersion = "0";
 	static string CurrentVersion = "0";
-	
+
 	autoptr TMapLinkServerDataArray Servers = new TMapLinkServerDataArray;
 	autoptr TMapLinkArrivalPointArray ArrivalPoints = new TMapLinkArrivalPointArray;
 	autoptr TMapLinkDepaturePointArray DepaturePoints = new TMapLinkDepaturePointArray;
 	autoptr TMapLinkCurrencyArray Currencies = new TMapLinkCurrencyArray;
-	
-	int LogLevel_File = 3;
-	int LogLevel_API = 2;
-	
-	
+
+	//0 = errors only, 1 = +log, 2 = +info, 3 = +debug. API posting is a REST call per line,
+	//so it defaults to errors only
+	int LogLevel_File = 2;
+	int LogLevel_API = 0;
+
+
 	static float MAX_DEPATUREPOINT_DISTANCE = 20;
-	
+
 	static float MAX_DEPATUREPOINTANY_DISTANCE = 0.7;
-	
-	
+
+
 	override void SetDefaults(){
 		/*
 
@@ -47,9 +49,7 @@ class MapLinkConfig extends UFConfigBase {
 		m_EverReceived = true;
 		m_CurrentNameCache = ""; // config content may have changed - re-resolve on next use
 		if (!ConfigVersion || ConfigVersion != CurrentVersion){
-			 ConfigVersion = CurrentVersion;
-			LogLevel_File = 3;
-			LogLevel_API = 2;
+			ConfigVersion = CurrentVersion;
 			Save(); //Resave the upgrade Version Back to the server
 		}
 		MLLog.SetLogLevels(LogLevel_File, LogLevel_API);
@@ -63,12 +63,42 @@ class MapLinkConfig extends UFConfigBase {
 				for (int j = 0; j < Currencies.Get(i).MoneyValues.Count(); j++){
 					currenciesMap.Insert(Currencies.Get(i).MoneyValues.Get(j).Item, Currencies.Get(i).MoneyValues.Get(j).Value);
 				}
-				UCurrency.Register(Currencies.Get(i).Name, currenciesMap);
+				UCurrency registered = UCurrency.Register(Currencies.Get(i).Name, currenciesMap);
+				if (registered){
+					registered.SetCanUseRuined(Currencies.Get(i).CanUseRuinedBills);
+				}
 			}
 		}
-		Valiate();
+		Validate();
+		if (g_Game.IsServer()){
+			SaveClientCopy();
+		}
 	}
-	
+
+	// Clients load this copy instead of the real doc: GlobalsLoad hands the caller the whole
+	// document, which would put every server password on every client
+	[NonSerialized()]
+	protected string m_LastClientJson = "";
+
+	protected void SaveClientCopy(){
+		MapLinkConfig copy;
+		if (!UJSONHandler<MapLinkConfig>.FromString(ToJson(), copy) || !copy){
+			MLLog.Err("Could not build the client config copy");
+			return;
+		}
+		for (int i = 0; i < copy.Servers.Count(); i++){
+			if (copy.Servers.Get(i)){
+				copy.Servers.Get(i).Password = "";
+			}
+		}
+		string json = copy.ToJson();
+		if (json == m_LastClientJson){
+			return;
+		}
+		m_LastClientJson = json;
+		UF().Rest().GlobalsSave(MAPLINK_CLIENT_GLOBALS, json);
+	}
+
 	// Once a config problem has been reported, don't re-Err on every 90s reload - one crash-log
 	// entry per boot per problem class is signal; hundreds are noise.
 	// NonSerialized is load-bearing: the stored doc contains this field (serialized by an
@@ -76,7 +106,7 @@ class MapLinkConfig extends UFConfigBase {
 	[NonSerialized()]
 	protected bool m_WarnedConfigProblems = false;
 
-	void Valiate(){
+	void Validate(){
 		// Server-only: these are admin-actionable and Err writes to the crash log, so don't
 		// spam every connecting client with them.
 		if (!g_Game.IsServer()) return;
@@ -105,6 +135,10 @@ class MapLinkConfig extends UFConfigBase {
 			for (i = 0; i < Servers.Count(); i++){
 				UServerData a = Servers.Get(i);
 				if (!a) continue;
+				if (a.Map == ""){
+					MLLog.Err("Server '" + a.Name + "' has no Map set - the departure UI cannot show where it leads");
+					foundProblem = true;
+				}
 				// A Servers entry saved by an older settings page has no QueryPort field, which
 				// deserializes to 0 - the departure UI then HIDES the online/offline status for
 				// that server with no error anywhere. Same for a blank IP (breaks status + travel).
@@ -126,12 +160,41 @@ class MapLinkConfig extends UFConfigBase {
 				}
 			}
 		}
+		// Cross references: a departure point offering an arrival point that does not exist, or
+		// a spawn point on a server that does not exist, used to be a client NULL crash or a
+		// player bounced back on arrival
+		for (i = 0; i < DepaturePoints.Count(); i++){
+			MapLinkDepaturePoint dp = DepaturePoints.Get(i);
+			if (!dp) continue;
+			for (j = 0; j < dp.ArrivalPoints.Count(); j++){
+				if (dp.ArrivalPoints.Get(j) && !FindArrivalPoint(dp.ArrivalPoints.Get(j).ArrivalPointName)){
+					MLLog.Err("Departure point '" + dp.DisplayName + "' offers arrival point '" + dp.ArrivalPoints.Get(j).ArrivalPointName + "' which does not exist in ArrivalPoints");
+					foundProblem = true;
+				}
+			}
+		}
+		for (i = 0; i < ArrivalPoints.Count(); i++){
+			MapLinkArrivalPoint ap = ArrivalPoints.Get(i);
+			if (!ap) continue;
+			for (j = 0; j < ap.SpawnPoints.Count(); j++){
+				MapLinkSpawnPoint sp = ap.SpawnPoints.Get(j);
+				if (!sp) continue;
+				if (!GetServer(sp.ServerName, false)){
+					MLLog.Err("Arrival point '" + ap.Name + "' has a spawn point on server '" + sp.ServerName + "' which is not in Servers");
+					foundProblem = true;
+				}
+				if (sp.Positions.Count() == 0){
+					MLLog.Err("Arrival point '" + ap.Name + "' spawn point on '" + sp.ServerName + "' has no Positions - arrivals there will be bounced back");
+					foundProblem = true;
+				}
+			}
+		}
 		if (foundProblem){
 			m_WarnedConfigProblems = true;
 		}
-	}	
-	
-	
+	}
+
+
 	// True once ANY load has succeeded - defaults must only apply before the first receive,
 	// or a transient failed refresh would wipe a previously-good config down to placeholders
 	[NonSerialized()]
@@ -143,21 +206,25 @@ class MapLinkConfig extends UFConfigBase {
 		}
 		m_DataReceived = false;
 		//Set the Defaults so that way, when you load if this its the server Requesting the data it will create it based on the defaults
-		UF().Rest().GlobalsLoad("MapLink", this, this.ToJson());
+		string key = MAPLINK_CLIENT_GLOBALS;
+		if (g_Game.IsServer()){
+			key = "MapLink";
+		}
+		UF().Rest().GlobalsLoad(key, this, this.ToJson());
 	}
-	
-	
+
+
 	override void Save(){
 		if (g_Game.IsServer()){
 			UF().Rest().GlobalsSave("MapLink", this.ToJson());
 		}
 	}
-	
-	
+
+
 	override string ToJson(){
 		return UJSONHandler<MapLinkConfig>.ToString(this);
 	}
-	
+
 	// This is called by the API System on the successfull response from the API
 	override void OnSuccess(string data, int dataSize) {
 		if (UJSONHandler<MapLinkConfig>.FromString(data, this)){
@@ -197,7 +264,7 @@ class MapLinkConfig extends UFConfigBase {
 		MLLog.Info("Retrying config load");
 		Load();
 	}
-	
+
 	MapLinkDepaturePoint GetDepaturePoint(vector Pos){
 		float closestPointDistance = MAX_DEPATUREPOINT_DISTANCE;
 		int closestPointIndex = -1;
@@ -211,11 +278,11 @@ class MapLinkConfig extends UFConfigBase {
 		if (closestPointIndex >= 0){
 			return MapLinkDepaturePoint.Cast(DepaturePoints.Get(closestPointIndex));
 		}
-		MLLog.Err("COULD NOT FIND A MAP LINK DEPATURE POINT at " + Pos);
+		//Silent: called from ActionCondition every frame near terminals - callers handle NULL
 		return NULL;
 	}
-	
-	
+
+
 	bool IsDepaturePoint(string type, vector pos){
 		for (int i = 0; i < DepaturePoints.Count(); i++){
 			if (DepaturePoints.Get(i).TerminalType == type && vector.Distance( DepaturePoints.Get(i).Position, pos) < MAX_DEPATUREPOINTANY_DISTANCE){
@@ -223,10 +290,10 @@ class MapLinkConfig extends UFConfigBase {
 			}
 		}
 		return false;
-	
+
 	}
-	
-	
+
+
 	MapLinkDepaturePoint GetDepaturePointAny(string type, vector pos){
 		for (int i = 0; i < DepaturePoints.Count(); i++){
 			if (DepaturePoints.Get(i).TerminalType == type && vector.Distance( DepaturePoints.Get(i).Position, pos) <= MAX_DEPATUREPOINTANY_DISTANCE){
@@ -235,8 +302,8 @@ class MapLinkConfig extends UFConfigBase {
 		}
 		return NULL;
 	}
-	
-	
+
+
 	// Spawn points and protection times reference servers by their config NAME, but the
 	// runtime identifies this server by UFConfig().ServerID - resolve the ID to the config
 	// entry's Name (via the ServerID field or an exact Name match) before matching.
@@ -270,7 +337,7 @@ class MapLinkConfig extends UFConfigBase {
 		MLLog.Err("GetProtectionTime - Failed to Get Protection Time for " + arrivalPoint);
 		return -1;
 	}
-	
+
 	MapLinkSpawnPointPos GetSpawnPointPos(string serverName, string arrivalPoint){
 		for (int i = 0; i< ArrivalPoints.Count(); i++){
 			if (ArrivalPoints.Get(i).Name == arrivalPoint){
@@ -280,7 +347,7 @@ class MapLinkConfig extends UFConfigBase {
 		MLLog.Err("GetSpawnPointPos - Failed to Get SpawnPoint for " + arrivalPoint + " on " + serverName);
 		return NULL;
 	}
-	
+
 	UServerData GetServer(string serverName, bool warnIfMissing = true){
 		for(int i = 0; i < Servers.Count(); i++){
 			if (Servers.Get(i) && Servers.Get(i).Is(serverName)){
@@ -294,20 +361,65 @@ class MapLinkConfig extends UFConfigBase {
 		}
 		return NULL;
 	}
-	
-	
-	MapLinkArrivalPoint GetArrivalPoint(string arrivalPoint){
+
+
+	MapLinkArrivalPoint FindArrivalPoint(string arrivalPoint){
 		for (int i = 0; i< ArrivalPoints.Count(); i++){
-			if(ArrivalPoints.Get(i).Name == arrivalPoint){
+			if(ArrivalPoints.Get(i) && ArrivalPoints.Get(i).Name == arrivalPoint){
 				return MapLinkArrivalPoint.Cast(ArrivalPoints.Get(i));
 			}
 		}
-		MLLog.Err("GetArrivalPoint - Failed to Get Arrival Point Data for " + arrivalPoint);
 		return NULL;
 	}
-	
-	
+
+	MapLinkArrivalPoint GetArrivalPoint(string arrivalPoint){
+		MapLinkArrivalPoint found = FindArrivalPoint(arrivalPoint);
+		if (!found){
+			MLLog.Err("GetArrivalPoint - Failed to Get Arrival Point Data for " + arrivalPoint);
+		}
+		return found;
+	}
+
+	// --- Respawn routing ---
+	// RespawnServer on a server entry: "" = dead players respawn here, a server Name/ID = they
+	// must respawn there, "ANYBLANK" = they pick any server that itself has no override.
+	bool IsRespawnCandidate(UServerData cur, UServerData s){
+		if (!s || s == cur || s.IP == "") return false;
+		return (s.RespawnServer == "" || s.Is(s.RespawnServer));
+	}
+
+	//Where a dead player of `cur` is sent. NULL = they respawn on cur. Follows chained overrides
+	//(A -> B -> C) a bounded number of hops; ANYBLANK resolves to the first candidate.
+	UServerData GetRespawnTarget(UServerData cur){
+		UServerData target = cur;
+		for (int hop = 0; target && hop < 5; hop++){
+			if (target.RespawnServer == "" || target.Is(target.RespawnServer)){
+				break;
+			}
+			if (target.RespawnServer == "ANYBLANK"){
+				UServerData from = target;
+				target = NULL;
+				for (int i = 0; i < Servers.Count(); i++){
+					if (IsRespawnCandidate(from, Servers.Get(i))){
+						target = Servers.Get(i);
+						break;
+					}
+				}
+				break;
+			}
+			target = GetServer(target.RespawnServer, false);
+		}
+		if (!target || target == cur){
+			return NULL;
+		}
+		return target;
+	}
+
+
 	string GetNiceMapName(string worldName){
+		if (worldName == ""){
+			return "Unknown";
+		}
 		string LowerWorldName = worldName;
 		LowerWorldName.ToLower();
 		switch (LowerWorldName){
@@ -337,7 +449,7 @@ class MapLinkConfig extends UFConfigBase {
 		worldName.Set(0, FirstLeter);
 		return worldName;
 	}
-	
+
 	string GetCostIcon(int id){
 		for (int i = 0; i < Currencies.Count(); i++){
 			if (Currencies.Get(i).ID == id){
@@ -350,10 +462,10 @@ class MapLinkConfig extends UFConfigBase {
 		}
 		return "set:maplink_money image:dollar";
 	}
-	
-	
+
+
 	MapLinkCurrency GetCurrency(int id){
-		
+
 		for (int i = 0; i < Currencies.Count(); i++){
 			if (Currencies.Get(i).ID == id){
 				return Currencies.Get(i);
@@ -361,7 +473,7 @@ class MapLinkConfig extends UFConfigBase {
 		}
 		return NULL;
 	}
-	
+
 	string GetCurrencyKey(int id){
 		MapLinkCurrency currency = GetCurrency(id);
 		if (currency){
@@ -369,7 +481,7 @@ class MapLinkConfig extends UFConfigBase {
 		}
 		return "";
 	}
-	
+
 	// No destructor: arrays are autoptr and auto-release; force-`delete` dangles
 	// refs still held by open menus/widgets -> heap corruption at teardown.
 }

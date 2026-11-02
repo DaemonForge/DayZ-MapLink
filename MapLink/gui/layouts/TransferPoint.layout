@@ -31,11 +31,11 @@ FrameWidgetClass rootFrame {
    hexactsize 1
    vexactsize 1
    scaled 1
-   stretch 1
    image0 "set:maplink_icons image:boat"
    mode blend
    "src alpha" 1
    "clamp mode" clamp
+   "stretch mode" stretch_w_h
   }
   ButtonWidgetClass Transfer {
    disabled 0
@@ -166,18 +166,18 @@ FrameWidgetClass rootFrame {
        {
         ImageWidgetClass Map_Image {
          ignorepointer 1
-         size 22 22
+         size 22 20
          valign center_ref
          hexactpos 1
          vexactpos 1
          hexactsize 1
          vexactsize 1
          scaled 1
-         stretch 1
          image0 "set:maplink_icons image:map"
          mode blend
          "src alpha" 1
          "clamp mode" clamp
+         "stretch mode" stretch_w_h
         }
         TextWidgetClass Map_Text {
          ignorepointer 1
@@ -219,18 +219,18 @@ FrameWidgetClass rootFrame {
        {
         ImageWidgetClass Cost_Image {
          ignorepointer 1
-         size 22 22
+         size 22 20
          valign center_ref
          hexactpos 1
          vexactpos 1
          hexactsize 1
          vexactsize 1
          scaled 1
-         stretch 1
          image0 "set:maplink_money image:dollar"
          mode blend
          "src alpha" 1
          "clamp mode" clamp
+         "stretch mode" stretch_w_h
         }
         TextWidgetClass Cost_Text {
          ignorepointer 1
@@ -272,18 +272,18 @@ FrameWidgetClass rootFrame {
         ImageWidgetClass Status_Image {
          ignorepointer 1
          color 0.765 0.725 0.6 1
-         size 22 22
+         size 22 18
          valign center_ref
          hexactpos 1
          vexactpos 1
          hexactsize 1
          vexactsize 1
          scaled 1
-         stretch 1
          image0 "set:maplink_icons image:status"
          mode blend
          "src alpha" 1
          "clamp mode" clamp
+         "stretch mode" stretch_w_h
         }
         TextWidgetClass Status_Text {
          ignorepointer 1
@@ -333,11 +333,11 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         stretch 1
          image0 "set:maplink_icons image:players"
          mode blend
          "src alpha" 1
          "clamp mode" clamp
+         "stretch mode" stretch_w_h
         }
         TextWidgetClass PlayerCount_Text {
          ignorepointer 1
@@ -386,11 +386,11 @@ FrameWidgetClass rootFrame {
          hexactsize 1
          vexactsize 1
          scaled 1
-         stretch 1
          image0 "set:maplink_icons image:queue"
          mode blend
          "src alpha" 1
          "clamp mode" clamp
+         "stretch mode" stretch_w_h
         }
         TextWidgetClass Queue_Text {
          ignorepointer 1

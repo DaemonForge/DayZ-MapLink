@@ -109,7 +109,7 @@ FrameWidgetClass rootFrame {
     }
     ScrollWidgetClass RespawnServers_Scroll {
      position 10 62
-     size 530 330
+     size 530 400
      hexactpos 1
      vexactpos 1
      hexactsize 1
@@ -127,52 +127,6 @@ FrameWidgetClass rootFrame {
        "Size To Content V" 1
        Columns 1
        Rows 99
-      }
-     }
-    }
-    PanelWidgetClass separator_bottom {
-     ignorepointer 1
-     color 0.7 0 0 0.7
-     position 20 398
-     size 510 1
-     hexactpos 1
-     vexactpos 1
-     hexactsize 1
-     vexactsize 1
-     scaled 1
-     style rover_sim_colorable
-    }
-    ButtonWidgetClass VanillaRespawn {
-     position 0 -10
-     size 550 38
-     halign center_ref
-     valign bottom_ref
-     hexactpos 1
-     vexactpos 1
-     hexactsize 1
-     vexactsize 1
-     scaled 1
-     {
-      PanelWidgetClass VanillaRespawn_panel {
-       ignorepointer 1
-       color 0 0 0 0
-       size 550 38
-       hexactsize 1
-       vexactsize 1
-       scaled 1
-       style rover_sim_colorable
-      }
-      TextWidgetClass VanillaRespawn_label {
-       ignorepointer 1
-       size 1 1
-       hexactsize 0
-       vexactsize 0
-       text "RESPAWN HERE"
-       font "gui/fonts/metronbook"
-       "exact text" 0
-       text_proportion 0.6
-       "text halign" center
-       "text valign" center
       }
      }
     }

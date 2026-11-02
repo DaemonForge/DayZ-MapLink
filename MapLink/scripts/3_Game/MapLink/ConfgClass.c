@@ -3,8 +3,8 @@ typedef array<autoptr MapLinkMoneyValue> TMapLinkMoneyValueArray;
 class MapLinkDepaturePoint extends Managed {
 	string DisplayName;
 	string ServerName;
-	int SafeZoneRadius;
-	int SafeZoneCoolDown;
+	int SafeZoneRadius; // ponytail: unimplemented, kept so stored configs still deserialize
+	int SafeZoneCoolDown; // ponytail: unimplemented, kept so stored configs still deserialize
 	string TerminalType;
 	vector Position;
 	autoptr array<autoptr MapLinkArrivalPointsRef> ArrivalPoints = new array<autoptr MapLinkArrivalPointsRef>;
@@ -25,11 +25,12 @@ class MapLinkDepaturePoint extends Managed {
 		return false;
 	}
 	
-	bool GetArrivalPointData(string arrivalPoint, out int id, out int value){
+	bool GetArrivalPointData(string arrivalPoint, out int id, out int value, out int waitTime){
 		for (int i = 0; i < ArrivalPoints.Count(); i++){
 			if( ArrivalPoints.Get(i).ArrivalPointName == arrivalPoint){
 				id = ArrivalPoints.Get(i).AcceptedCurrencyId;
 				value = ArrivalPoints.Get(i).Cost;
+				waitTime = ArrivalPoints.Get(i).TransitionWaitTime;
 				return true;
 			}
 		}
@@ -89,13 +90,15 @@ class MapLinkArrivalPoint extends Managed {
 		return NULL;
 	}
 	
-	string FallBackServer(string serverName){
+	//Does this arrival point have a spawn point on the given server (by Name or ServerID)
+	bool HasServer(UServerData serverData){
+		if (!serverData) return false;
 		for (int i = 0; i < SpawnPoints.Count(); i++){
-			if (SpawnPoints.Get(i).ServerName != serverName){
-				return SpawnPoints.Get(i).ServerName;
+			if (serverData.Is(SpawnPoints.Get(i).ServerName)){
+				return true;
 			}
 		}
-		return "";
+		return false;
 	}
 }
 
@@ -107,11 +110,18 @@ class MapLinkSpawnPoint extends Managed{
 	autoptr array<autoptr MapLinkSpawnPointPos> Positions = new array<autoptr MapLinkSpawnPointPos>;
 	
 	void MapLinkSpawnPoint(bool defaultCfg = false){
-		Positions.Insert(new MapLinkSpawnPointPos());	
+		//Only the Demo placeholder gets a default position; a real config with an empty
+		//Positions list must fail validation, not silently spawn everyone at 0 0 0
+		if (defaultCfg){
+			Positions.Insert(new MapLinkSpawnPointPos());
+		}
 	}
 	
 	
 	MapLinkSpawnPointPos GetSpawnPos(){
+		if ( Positions.Count() == 0){
+			return NULL;
+		}
 		if ( Positions.Count() == 1){
 			return Positions.Get(0);
 		}
@@ -161,8 +171,6 @@ class MapLinkSpawnPointPos extends Managed{
 	}
 	
 	vector Get(){
-	
-		vector pos = GetPosition();
 		if (Radius < 2 ){
 			return GetPosition();
 		}
@@ -189,8 +197,9 @@ class MapLinkSpawnPointPos extends Managed{
         rndR = rndR + rndRD;
 
         float NewX = pos[0] + rndR * Math.Cos(rndT);
-        float NewY = pos[2] + rndR * Math.Sin(rndT);
-        return Vector(NewX, 0, NewY);
+        float NewZ = pos[2] + rndR * Math.Sin(rndT);
+        //Y was hard-coded 0: players arrived under the terrain on any map above sea level
+        return Vector(NewX, g_Game.SurfaceY(NewX, NewZ), NewZ);
     }
 	
 	float GetChance(){
@@ -250,7 +259,7 @@ class MapLinkCurrency extends Managed {
 class MapLinkMoneyValue extends Managed{
 	
 	string Item;
-	int Value
+	int Value;
 	
 	void MapLinkMoneyValue(string item, int value ){
 		Item = item;

@@ -6,7 +6,9 @@ modded class MissionBase
 		MLLog.Info("[MAPLINK] Init");
 		GetMapLinkConfig().Load();
 
-		// Register MapLink settings template with UFramework
+		// Register MapLink settings template with UFramework — server only.
+		// MissionBase runs on client too; a client Register hits /ModSettings/Register unauthorized.
+		if (!g_Game.IsServer()){return;}
 		string html = "";
 		FileHandle file = OpenFile("MapLink/data/mod-settings.html", FileMode.READ);
 		if (file)

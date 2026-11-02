@@ -1,19 +1,19 @@
 modded class InGameMenu
 {
 	protected ref RespawnServerMenu m_MapLinkRespawn;
-	
+
 	// Override OnClick_Respawn to show server selection BEFORE RespawnDialogue
 	override void OnClick_Respawn()
 	{
 		MLLog.Info("InGameMenu.OnClick_Respawn called");
-		
+
 		// Guard against double-open
 		if (m_MapLinkRespawn)
 		{
 			MLLog.Info("InGameMenu.OnClick_Respawn: Server selection already open");
 			return;
 		}
-		
+
 		// If player is alive+unconscious, let vanilla handle the confirmation dialog first
 		Man player = GetGame().GetPlayer();
 		if (player && player.IsUnconscious() && !player.IsDamageDestroyed())
@@ -22,48 +22,27 @@ modded class InGameMenu
 			super.OnClick_Respawn();
 			return;
 		}
-		
-		// Player is dead - check if we should show server selection
-		if (GetMapLinkConfig() && GetMapLinkConfig().Servers && GetMapLinkConfig().Servers.Count() > 0)
+
+		// Player is dead. Built once here and handed to the menu - BuildEligibleServers fills
+		// a caller-owned array, so this local is the only owner until the menu takes it.
+		array<ref RespawnServerEntry> entries = new array<ref RespawnServerEntry>;
+		RespawnServerMenu.BuildEligibleServers(entries);
+
+		// Only worth a picker when there's somewhere else to go - a list holding just this
+		// server is the vanilla respawn with extra clicks
+		if (RespawnServerMenu.CountOtherServers(entries) > 0)
 		{
-			// If current server has a specific RespawnServer (not ANYBLANK), auto-redirect immediately
-			RespawnServerEntry directRedirect = RespawnServerMenu.GetDirectRespawnServer();
-			if (directRedirect)
-			{
-				MLLog.Info("InGameMenu.OnClick_Respawn: Direct RespawnServer override '" + directRedirect.Name + "' - auto-redirecting");
-				UServerData rData = new UServerData(directRedirect.IP, directRedirect.Port, directRedirect.Password);
-				rData.Name = directRedirect.Name;
-				GetDayZGame().HiveSetReconnectTo(rData);
-				g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).Call(g_Game.DisconnectSessionForce);
-				return;
-			}
-			
-			// Check if exactly one eligible server AND player can't stay here - auto-redirect without showing menu
-			RespawnServerEntry singleServer = RespawnServerMenu.GetSingleEligibleServer();
-			if (singleServer && RespawnServerMenu.HasRespawnOverride())
-			{
-				MLLog.Info("InGameMenu.OnClick_Respawn: Single eligible server '" + singleServer.Name + "' - auto-redirecting (respawn override)");
-				UServerData serverData = new UServerData(singleServer.IP, singleServer.Port, singleServer.Password);
-				serverData.Name = singleServer.Name;
-				GetDayZGame().HiveSetReconnectTo(serverData);
-				g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).Call(g_Game.DisconnectSessionForce);
-				return;
-			}
-			
-			if (RespawnServerMenu.HasOtherServers())
-			{
-				MLLog.Info("InGameMenu.OnClick_Respawn: Showing server selection overlay");
-				MapLink_HideMenuWidgets();
-				m_MapLinkRespawn = new RespawnServerMenu(layoutRoot, this);
-				return;
-			}
-			MLLog.Info("InGameMenu.OnClick_Respawn: No other servers, vanilla flow");
+			MLLog.Info("InGameMenu.OnClick_Respawn: Showing server selection overlay");
+			MapLink_HideMenuWidgets();
+			m_MapLinkRespawn = new RespawnServerMenu(layoutRoot, this, entries);
+			return;
 		}
-		
+
+		MLLog.Info("InGameMenu.OnClick_Respawn: No other servers, vanilla flow");
 		super.OnClick_Respawn();
 	}
-	
-	// Called by RespawnServerMenu when "RESPAWN HERE" is picked (deferred via CallQueue)
+
+	// Called by RespawnServerMenu when the CURRENT server is picked (deferred via CallQueue)
 	void MapLink_ContinueVanillaRespawn()
 	{
 		MLLog.Info("InGameMenu.MapLink_ContinueVanillaRespawn");
@@ -71,7 +50,19 @@ modded class InGameMenu
 		MapLink_ShowMenuWidgets();
 		super.OnClick_Respawn(); // proceed with vanilla flow (RespawnDialogue or direct respawn)
 	}
-	
+
+	// Called by RespawnServerMenu when another server is picked (deferred via CallQueue).
+	// Plain fields, not the entry: the overlay that owns the entry list is freed below.
+	void MapLink_RespawnOnServer(string name)
+	{
+		MLLog.Info("InGameMenu.MapLink_RespawnOnServer: " + name);
+		// Drop the overlay while layoutRoot is still alive - Unlink() during the disconnect
+		// teardown runs against a widget tree the engine may already have freed
+		m_MapLinkRespawn = NULL;
+		MapLink_ShowMenuWidgets();
+		RespawnServerMenu.RedirectTo(name);
+	}
+
 	// Hide all existing InGameMenu children so only our overlay is visible
 	protected void MapLink_HideMenuWidgets()
 	{
@@ -82,7 +73,7 @@ modded class InGameMenu
 			child = child.GetSibling();
 		}
 	}
-	
+
 	// Restore InGameMenu children (UpdateGUI will fix conditional visibility on next frame)
 	protected void MapLink_ShowMenuWidgets()
 	{

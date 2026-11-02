@@ -1,7 +1,7 @@
 class DeparturePointWidget  extends ScriptedWidgetEventHandler {
-	
+
 	static string 				m_LayoutPath = "MapLink/gui/layouts/TransferPoint.layout";
-	
+
 	DeparturePointMenu 			m_Parent;
 	MapLinkArrivalPointsRef		m_ArrivalPoint;
 	MapLinkSpawnPoint			m_MapLinkSpawnPoint;
@@ -12,53 +12,54 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 	bool						m_HasBlacklistedItems = false;
 	string						m_BlacklistedItemName = "";
 	string						m_TargetServerName = "";
-	
+
 	Widget						m_Root;
-	
+
 	ButtonWidget				m_Transfer;
-	TextWidget	 				m_Name
-	TextWidget 					m_Map_Text
+	TextWidget	 				m_Name;
+	TextWidget 					m_Map_Text;
 	Widget						m_Cost_Frame;
-	ImageWidget 				m_Cost_Image
-	TextWidget 					m_Cost_Text
-	ImageWidget 				m_TransferImage	TextWidget					m_Transfer_label	
+	ImageWidget 				m_Cost_Image;
+	TextWidget 					m_Cost_Text;
+	ImageWidget 				m_TransferImage;
+	TextWidget					m_Transfer_label;
 	Widget						m_Status_Frame;
-	ImageWidget 				m_Status_Image
-	TextWidget 					m_Status_Text
+	ImageWidget 				m_Status_Image;
+	TextWidget 					m_Status_Text;
 	Widget						m_PlayerCount_Frame;
-	TextWidget 					m_PlayerCount_Text
+	TextWidget 					m_PlayerCount_Text;
 	Widget						m_Queue_Frame;
-	TextWidget 					m_Queue_Text
-	
+	TextWidget 					m_Queue_Text;
+
 	void DeparturePointWidget(Widget parent, DeparturePointMenu mapMenu, MapLinkArrivalPointsRef arrivalPoint,	MapLinkSpawnPoint spawnPoint){
 		m_Root				= g_Game.GetWorkspace().CreateWidgets(m_LayoutPath, Widget.Cast(parent), true);
-		
+
 		m_Parent	 		= DeparturePointMenu.Cast(mapMenu);
 		m_ArrivalPoint 		= MapLinkArrivalPointsRef.Cast(arrivalPoint);
 		m_MapLinkSpawnPoint	= MapLinkSpawnPoint.Cast(spawnPoint);
-		
+
 		m_Transfer			= ButtonWidget.Cast(m_Root.FindAnyWidget("Transfer"));
-		
+
 		m_Name 				= TextWidget.Cast(m_Root.FindAnyWidget("ArrivalPoint_Name"));
 		m_TransferImage 	= ImageWidget.Cast(m_Root.FindAnyWidget("TransferImage"));
 		m_Transfer_label	= TextWidget.Cast(m_Root.FindAnyWidget("Transfer_label"));
-		
+
 		m_Map_Text 			= TextWidget.Cast(m_Root.FindAnyWidget("Map_Text"));
-		
+
 		m_Cost_Frame 		= Widget.Cast(m_Root.FindAnyWidget("Cost_Frame"));
 		m_Cost_Image 		= ImageWidget.Cast(m_Root.FindAnyWidget("Cost_Image"));
 		m_Cost_Text 		= TextWidget.Cast(m_Root.FindAnyWidget("Cost_Text"));
-		
+
 		m_Status_Frame 		= Widget.Cast(m_Root.FindAnyWidget("Status_Frame"));
 		m_Status_Image		= ImageWidget.Cast(m_Root.FindAnyWidget("Status_Image"));
 		m_Status_Text 		= TextWidget.Cast(m_Root.FindAnyWidget("Status_Text"));
-		
+
 		m_PlayerCount_Frame = Widget.Cast(m_Root.FindAnyWidget("PlayerCount_Frame"));
 		m_PlayerCount_Text 	= TextWidget.Cast(m_Root.FindAnyWidget("PlayerCount_Text"));
-		
+
 		m_Queue_Frame 		= Widget.Cast(m_Root.FindAnyWidget("Queue_Frame"));
 		m_Queue_Text 		= TextWidget.Cast(m_Root.FindAnyWidget("Queue_Text"));
-		
+
 		UServerData serverData = UServerData.Cast(GetMapLinkConfig().GetServer(spawnPoint.ServerName, false));
 		if (serverData && serverData.QueryPort > 0){
 			m_Status_Frame.Show(true);
@@ -83,9 +84,9 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 			}
 			m_Status_Frame.Show(false);
 		}
-		
+
 		m_TransferImage.LoadImageFile(0, m_ArrivalPoint.GetIcon());
-		
+
 		m_Name.SetText(m_MapLinkSpawnPoint.DisplayName);
 		if (m_ArrivalPoint.Cost > 0){
 			m_Cost_Frame.Show(true);
@@ -95,7 +96,7 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 			string costImage = GetMapLinkConfig().GetCostIcon(m_ArrivalPoint.AcceptedCurrencyId);
 			//Print("[MAPLINK] Settings Cost Image " + costImage);
 			m_Cost_Image.LoadImageFile(0, costImage);
-			
+
 			PlayerBase player = PlayerBase.Cast(g_Game.GetPlayer());
 			if (player && player.UGetPlayerBalance(GetMapLinkConfig().GetCurrencyKey(m_ArrivalPoint.AcceptedCurrencyId)) >= m_ArrivalPoint.Cost){
 				m_Cost_Text.SetColor(ARGB(255, 105, 240, 174));
@@ -108,7 +109,7 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 		} else {
 			m_Cost_Frame.Show(false);
 		}
-		
+
 		// serverData can be null when the spawn point references a missing Servers entry -
 		// fall back to the raw server name instead of NULL-crashing
 		if (serverData){
@@ -116,7 +117,7 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 		} else {
 			m_Map_Text.SetText(spawnPoint.ServerName);
 		}
-		
+
 		// Check for blacklisted items on the target server
 		m_TargetServerName = spawnPoint.ServerName;
 		PlayerBase blPlayer = PlayerBase.Cast(g_Game.GetPlayer());
@@ -131,15 +132,20 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 				m_Name.SetColor(ARGB(255, 255, 61, 0));
 			}
 		}
-		
+
 		m_Root.SetHandler(this);
 		m_Root.Show(true);
 	}
-		
+
 	void ~DeparturePointWidget(){
-		UF().RequestCallCancel(m_LookupCid);
+		//UF() is gone during a session teardown - the cancel is pointless then anyway
+		if (UF()){
+			UF().RequestCallCancel(m_LookupCid);
+		}
 		//Must outlive nothing: a queued call into a freed widget is heap corruption
-		g_Game.GetCallQueue(CALL_CATEGORY_GUI).Remove(this.StatusWatchdog);
+		if (g_Game){
+			g_Game.GetCallQueue(CALL_CATEGORY_GUI).Remove(this.StatusWatchdog);
+		}
 	}
 
 	// Fires only if UpdateServerStatus never ran. The backend answers this query in ~70ms
@@ -154,10 +160,13 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 			m_Status_Text.SetText("Unknown");
 			m_Status_Text.SetColor(ARGB(255, 255, 193, 7));
 		}
+		// Fail open, same as a failed query below: a silent status backend left the row
+		// permanently unclickable instead of just unlabelled
+		m_ServerOnline = true;
 	}
-	
+
 	override bool OnClick( Widget w, int x, int y, int button )
-	{		
+	{
 		if (w == m_Transfer) {
 			if (m_HasBlacklistedItems){
 				MLNotification.Show(6, "MapLink - Transfer Blocked", "You cannot transfer to " + m_TargetServerName + " because '" + m_BlacklistedItemName + "' is not allowed on that server.", "set:maplink_icons image:status");
@@ -171,9 +180,9 @@ class DeparturePointWidget  extends ScriptedWidgetEventHandler {
 		}
 		return super.OnClick(w, x, y, button);
 	}
-	
-	
-	
+
+
+
 	void UpdateServerStatus(int cid, int status, string oid, UFServerStatus data){
 		m_StatusAnswered = true;
 		string dataStatus = "<null>";
