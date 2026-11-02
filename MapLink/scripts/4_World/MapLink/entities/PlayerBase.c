@@ -176,7 +176,6 @@ modded class PlayerBase extends ManBase {
 		}
 		data.m_TransferPoint = m_TransferPoint;
 		data.m_BrokenLegState = m_BrokenLegState;
-		MLCaptureStore(data);
 		if (GetModifiersManager())
 			SetPersistentFlag(PersistentFlag.AREA_PRESENCE, GetModifiersManager().IsModifierActive(eModifiers.MDF_AREAEXPOSURE));
 		data.m_PersistentFlags = m_PersistentFlags;
@@ -243,86 +242,55 @@ modded class PlayerBase extends ManBase {
 		}
 	}
 
-	//Writes the vanilla store (and every mod loaded before MapLink) into the record. super here is
-	//the next class down the mod chain, so MapLink should be last in -mod= to catch everything.
-	//Mods loaded after MapLink are not captured.
-	void MLCaptureStore(PlayerDataStore data){
-		if (!MLStoreCapture.Ok()) return;
-		ScriptReadWriteContext rw = new ScriptReadWriteContext;
-		super.OnStoreSave(rw.GetWriteContext());
-		data.m_StoreWords = MLStoreCapture.ToWords(rw);
-		data.m_StoreVersion = g_Game.SaveVersion();
-	}
-
-	//True when the captured store was replayed; the hand-rolled fields are then already covered
-	bool MLReplayStore(PlayerDataStore data){
-		if (!data.m_StoreWords || data.m_StoreWords.Count() == 0 || !MLStoreCapture.Ok()) return false;
-		ScriptReadWriteContext rw = MLStoreCapture.FromWords(data.m_StoreWords);
-		if (!super.OnStoreLoad(rw.GetReadContext(), data.m_StoreVersion)){
-			MLLog.Err("Store replay failed for " + MLPid() + " (version " + data.m_StoreVersion + ", " + data.m_StoreWords.Count() + " words) - falling back to hand-rolled fields");
-			return false;
-		}
-		AfterStoreLoad();
-		MLLog.Debug("Store replayed for " + MLPid() + " (" + data.m_StoreWords.Count() + " words)");
-		return true;
-	}
-
 	void OnUFLoad( PlayerDataStore data){
 		int i = 0;
-		//Everything inside the !replayed blocks is what the vanilla store already holds; the
-		//hand-rolled path stays as the fallback for records saved before capture existed
-		bool replayed = MLReplayStore(data);
 
-		if (!replayed){
-			for (i = 0; i < GetPlayerStats().GetPCO().Get().Count(); i++){
-				PlayerStatBase TheStat;
-				float statvalue;
-				if (Class.CastTo(TheStat, GetPlayerStats().GetPCO().Get().Get(i)) && data.ReadStat(TheStat.GetLabel(), statvalue)){
-					TheStat.SetByFloatEx(statvalue);
-				} else if (TheStat) {
-					//Normal for stats added since the record was saved - not an error
-					MLLog.Debug("No saved value for stat " + TheStat.GetLabel());
-				}
+		for (i = 0; i < GetPlayerStats().GetPCO().Get().Count(); i++){
+			PlayerStatBase TheStat;
+			float statvalue;
+			if (Class.CastTo(TheStat, GetPlayerStats().GetPCO().Get().Get(i)) && data.ReadStat(TheStat.GetLabel(), statvalue)){
+				TheStat.SetByFloatEx(statvalue);
+			} else if (TheStat) {
+				//Normal for stats added since the record was saved - not an error
+				MLLog.Debug("No saved value for stat " + TheStat.GetLabel());
 			}
+		}
 
-			if (data.m_Modifiers){
-				for (i = 0; i < data.m_Modifiers.Count(); i++){
-					if (data.m_Modifiers.Get(i)){
-						ModifierBase mdfr = m_ModifiersManager.GetModifier(data.m_Modifiers.Get(i).ID());
-						if (mdfr){
-							if (mdfr.IsTrackAttachedTime() && data.m_Modifiers.Get(i).Value() >= 0){
-								mdfr.SetAttachedTime(data.m_Modifiers.Get(i).Value());
-							}
-							m_ModifiersManager.ActivateModifier(data.m_Modifiers.Get(i).ID(), EActivationType.TRIGGER_EVENT_ON_CONNECT);
-						} else {
-							MLLog.Err("Modifier ID " + data.m_Modifiers.Get(i).ID() + " not found, skipping");
+		if (data.m_Modifiers){
+			for (i = 0; i < data.m_Modifiers.Count(); i++){
+				if (data.m_Modifiers.Get(i)){
+					ModifierBase mdfr = m_ModifiersManager.GetModifier(data.m_Modifiers.Get(i).ID());
+					if (mdfr){
+						if (mdfr.IsTrackAttachedTime() && data.m_Modifiers.Get(i).Value() >= 0){
+							mdfr.SetAttachedTime(data.m_Modifiers.Get(i).Value());
 						}
+						m_ModifiersManager.ActivateModifier(data.m_Modifiers.Get(i).ID(), EActivationType.TRIGGER_EVENT_ON_CONNECT);
+					} else {
+						MLLog.Err("Modifier ID " + data.m_Modifiers.Get(i).ID() + " not found, skipping");
 					}
 				}
 			}
-			if (data.m_Agents){
-				for(i = 0; i < data.m_Agents.Count();i++){
-					m_AgentPool.SetAgentCount(data.m_Agents.Get(i).ID(), data.m_Agents.Get(i).Value());
-				}
+		}
+		if (data.m_Agents){
+			for(i = 0; i < data.m_Agents.Count();i++){
+				m_AgentPool.SetAgentCount(data.m_Agents.Get(i).ID(), data.m_Agents.Get(i).Value());
 			}
 		}
 		data.m_TransferPoint = "";
 		m_TransferPoint = "";
-		if (!replayed){
-			m_BrokenLegState = data.m_BrokenLegState;
-			m_PersistentFlags = data.m_PersistentFlags;
-			//SetBleedingBits(data.m_BleedingBits);
-			if (GetBleedingManagerServer()){
-				GetBleedingManagerServer().OnUFLoad(data);
-			} else {
-				MLLog.Log("Bleeding Manager is NULL");
-			}
-			if (m_PlayerStomach && data.m_Stomach){
-				for (i = 0; i < data.m_Stomach.Count(); i++){
-					UStomachItem stomachItem;
-					if (Class.CastTo(stomachItem, data.m_Stomach.Get(i))){
-						m_PlayerStomach.AddToStomach(stomachItem.m_ClassName, stomachItem.m_Amount, stomachItem.m_FoodStage, stomachItem.m_Agents, stomachItem.m_Temperature);
-					}
+		m_BrokenLegState = data.m_BrokenLegState;
+		m_PersistentFlags = data.m_PersistentFlags;
+		//SetBleedingBits(data.m_BleedingBits);
+		if (GetBleedingManagerServer()){
+			GetBleedingManagerServer().OnUFLoad(data);
+		} else {
+			MLLog.Log("Bleeding Manager is NULL");
+		}
+		if (m_PlayerStomach && data.m_Stomach){
+			for (i = 0; i < data.m_Stomach.Count(); i++){
+				UStomachItem stomachItem;
+				if (Class.CastTo(stomachItem, data.m_Stomach.Get(i))){
+					m_PlayerStomach.AddToStomach(stomachItem.m_ClassName, stomachItem.m_Amount, stomachItem.m_FoodStage, stomachItem.m_Agents, stomachItem.m_Temperature);
 				}
 			}
 		}
@@ -330,9 +298,6 @@ modded class PlayerBase extends ManBase {
 		g_Game.GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(this.SendUFAfterLoadClient, 200);
 		m_Camera3rdPerson = data.m_Camera3rdPerson && !g_Game.GetWorld().Is3rdPersonDisabled();
 
-		if (replayed){
-			return;
-		}
 		if (data.m_Symptoms && GetSymptomManager()){
 			for (int si = 0; si < data.m_Symptoms.Count(); si++){
 				int symptomId = data.m_Symptoms.Get(si);
