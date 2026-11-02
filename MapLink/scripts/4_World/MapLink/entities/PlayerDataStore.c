@@ -44,6 +44,10 @@ class PlayerDataStore extends Managed{
 	autoptr TIntArray m_Symptoms;
 	
 	autoptr array<autoptr UArrowData> m_ArrowsData;
+
+	//Vanilla OnStoreSave stream as 4-byte words + the SaveVersion it was written with (see MLStoreCapture)
+	autoptr TIntArray m_StoreWords;
+	int m_StoreVersion;
 	
 	void PlayerDataStore(PlayerBase player = NULL){
 		if (!player){return;}
